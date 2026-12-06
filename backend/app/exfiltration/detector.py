@@ -67,23 +67,23 @@ class ExfiltrationDetector:
 
         if suspected:
             main_reason = (
-                f"High-confidence model weight exfiltration suspected for event '{event_id}' ({event.source} - {event.event_name}). "
-                f"Risk score {risk_score:.1f}/100. Key factors: {'; '.join(reasons)}."
+                f"Model weight exfiltration suspected ({event.source} {event.event_name}): "
+                f"{'; '.join(reasons)}."
             )
         elif event_type == "MODEL_INFERENCE":
             main_reason = (
-                f"Event '{event_id}' represents legitimate model inference invocation (InvokeEndpoint). "
-                f"No binary model weight exfiltration or raw file download detected."
+                f"Model inference invocation ({event.event_name}) via {event.source}. "
+                f"No binary model weight exfiltration detected."
             )
         elif event_type == "MODEL_ACCESS":
             main_reason = (
-                f"Event '{event_id}' represents model access/metadata discovery operation. "
-                f"No direct model weight binary exfiltration detected."
+                f"Model artifact access ({event.event_name}) via {event.source}. "
+                f"No direct model weight exfiltration detected."
             )
         else:
+            factor_summary = f" Observed signals: {'; '.join(reasons)}." if reasons else ""
             main_reason = (
-                f"Event '{event_id}' evaluated for exfiltration risk (Score: {risk_score:.1f}/100). "
-                f"Activity does not meet exfiltration threshold."
+                f"Cloud {event.source} {event.event_name} activity.{factor_summary}"
             )
 
         # Persist to DB

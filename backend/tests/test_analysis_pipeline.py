@@ -29,8 +29,17 @@ async def test_full_analysis_pipeline_execution(db_session: AsyncSession):
     assert s3_evt.weight_exfiltration_suspected is True
     assert s3_evt.severity in ["CRITICAL", "HIGH"]
     assert s3_evt.risk_score >= 60.0
+    assert not s3_evt.reason.startswith("Suspicious activity (")
+    assert "exfiltration" in s3_evt.reason.lower()
     assert len(s3_evt.evidence) >= 3
     assert len(s3_evt.investigation_timeline) >= 3
+
+    # Verify LOW severity rows do not contain "Suspicious activity"
+    all_se = (await db_session.execute(select(SuspiciousEvent))).scalars().all()
+    low_events = [e for e in all_se if e.severity == "LOW"]
+    assert len(low_events) >= 1
+    for low_evt in low_events:
+        assert "suspicious activity" not in low_evt.reason.lower()
 
 
 @pytest.mark.asyncio

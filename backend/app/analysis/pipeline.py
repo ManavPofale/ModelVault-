@@ -163,15 +163,26 @@ class AnalysisPipeline:
             # Detect Production Usage (InvokeEndpoint or production compute)
             prod_usage = (evt.source == "MODEL" and evt.event_name == "InvokeEndpoint") or (evt.source == "EC2" and evt.event_name == "RunInstances")
 
-            # Formulate evidence & reasoning narrative
+            # Formulate evidence & concise, non-repetitive reason leading with the primary finding
+            is_ml_anomaly = bool(evt.anomaly_flag or (anom_obj and anom_obj.is_anomaly))
             combined_evidence = list(exfil_resp.evidence)
-            if evt.anomaly_flag or (anom_obj and anom_obj.is_anomaly):
+            if is_ml_anomaly:
                 combined_evidence.append(f"Unsupervised Isolation Forest isolated event with anomaly score {anom_score:.2f}.")
 
-            summary_reason = (
-                f"Suspicious activity ({severity} severity, Risk Score {risk_score:.1f}/100): "
-                f"{exfil_resp.reason}"
-            )
+            if exfil_resp.weight_exfiltration_suspected:
+                summary_reason = exfil_resp.reason
+            elif severity == "LOW":
+                if is_ml_anomaly:
+                    summary_reason = f"Low-risk anomaly: {exfil_resp.reason}"
+                else:
+                    summary_reason = exfil_resp.reason
+            elif is_ml_anomaly:
+                summary_reason = (
+                    f"Anomalous {evt.source} {evt.event_name} behavior isolated by ML detector "
+                    f"(score {anom_score * 100:.0f}%). {exfil_resp.reason}"
+                )
+            else:
+                summary_reason = exfil_resp.reason
 
             timeline_dicts = [t.model_dump(mode="json") for t in inv_resp.timeline]
 
@@ -180,6 +191,7 @@ class AnalysisPipeline:
             existing = existing_se.scalars().first()
 
             if not existing:
+                is_reviewed = False
                 se_obj = SuspiciousEvent(
                     event_id=evt.event_id,
                     user_id=evt.user_id,
@@ -191,6 +203,7 @@ class AnalysisPipeline:
                     weight_exfiltration_suspected=exfil_resp.weight_exfiltration_suspected,
                     exfiltration_confidence=exfil_resp.confidence,
                     production_usage_detected=prod_usage,
+                    reviewed=False,
                     reason=summary_reason,
                     evidence=combined_evidence,
                     related_events=exfil_resp.related_events,
@@ -198,6 +211,7 @@ class AnalysisPipeline:
                 )
                 self.db.add(se_obj)
             else:
+                is_reviewed = bool(existing.reviewed)
                 existing.risk_score = risk_score
                 existing.severity = severity
                 existing.anomaly_score = anom_score
@@ -224,6 +238,8 @@ class AnalysisPipeline:
                     event_id=evt.event_id,
                     user_id=evt.user_id,
                     model_id=evt.model_id,
+                    source=evt.source,
+                    event_name=evt.event_name,
                     timestamp=evt.event_time_reconciled,
                     risk_score=risk_score,
                     severity=severity,
@@ -231,6 +247,7 @@ class AnalysisPipeline:
                     weight_exfiltration_suspected=exfil_resp.weight_exfiltration_suspected,
                     exfiltration_confidence=exfil_resp.confidence,
                     production_usage_detected=prod_usage,
+                    reviewed=is_reviewed,
                     reason=summary_reason,
                     evidence=combined_evidence,
                     related_events=exfil_resp.related_events,

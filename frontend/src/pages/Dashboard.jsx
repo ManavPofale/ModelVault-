@@ -173,10 +173,13 @@ export default function Dashboard() {
     return (item) => {
       if (!item) return item;
       const resolvedOwner = (item.user_id && userMap[item.user_id]) || item.owner;
-      const resolvedModelName =
-        item.has_model === false || item.model_id === 'mdl-unknown'
-          ? `Cloud Infra Event (${item.event_id || 'IAM/EC2'})`
-          : (item.model_id && modelMap[item.model_id]) || item.model_name;
+      const isCloudEvent = item.has_model === false || item.model_id === 'mdl-unknown';
+      const cloudTitle = item.event_name
+        ? `${item.source || 'CLOUD'} • ${item.event_name}`
+        : `Cloud Event (${item.event_id || 'IAM/EC2'})`;
+      const resolvedModelName = isCloudEvent
+        ? cloudTitle
+        : (item.model_id && modelMap[item.model_id]) || item.model_name;
       return {
         ...item,
         owner: resolvedOwner,

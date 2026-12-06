@@ -2,38 +2,57 @@
  * Utility functions for formatting cybersecurity SOC metrics, timestamps, and scores.
  */
 
-export function getScoreDetails(score) {
-  if (score >= 0.7) {
-    return {
-      category: 'CRITICAL',
-      colorClass: 'text-red-400 bg-red-950/50 border-red-500/40',
-      badgeBg: 'bg-red-500/10 text-red-400 border-red-500/30',
-      barColor: 'bg-gradient-to-r from-red-500 to-rose-600',
-      glowClass: 'shadow-glow-red border-red-500/50',
-      textAccent: 'text-red-400',
-      label: 'High Severity',
-    };
+export const ANOMALY_SCORE_TOOLTIP =
+  'Isolation Forest anomaly score (0–1, shown as %), normalized from unsupervised decision path lengths across 10 behavioral features.';
+
+export const RISK_SCORE_TOOLTIP =
+  'Composite risk score (0–100): Anomaly Score (30%) + Exfiltration Confidence (30%) + Model Sensitivity (20%) + Large Transfer >=1 GB (10%) + Cross-Source Correlation >=3 events (10%).';
+
+export function getSeverityDetails(severity) {
+  const normalized = String(severity || 'LOW').toUpperCase();
+  switch (normalized) {
+    case 'CRITICAL':
+      return {
+        category: 'CRITICAL',
+        colorClass: 'text-red-400 bg-red-950/50 border-red-500/40',
+        badgeBg: 'bg-red-500/10 text-red-400 border-red-500/30',
+        barColor: 'bg-gradient-to-r from-red-500 to-rose-600',
+        glowClass: 'shadow-glow-red border-red-500/50',
+        textAccent: 'text-red-400',
+        label: 'CRITICAL',
+      };
+    case 'HIGH':
+      return {
+        category: 'HIGH',
+        colorClass: 'text-orange-400 bg-orange-950/50 border-orange-500/40',
+        badgeBg: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
+        barColor: 'bg-gradient-to-r from-orange-500 to-amber-500',
+        glowClass: 'shadow-glow-amber border-orange-500/50',
+        textAccent: 'text-orange-400',
+        label: 'HIGH',
+      };
+    case 'MEDIUM':
+      return {
+        category: 'MEDIUM',
+        colorClass: 'text-amber-400 bg-amber-950/50 border-amber-500/40',
+        badgeBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+        barColor: 'bg-gradient-to-r from-amber-400 to-yellow-500',
+        glowClass: 'shadow-glow-amber border-amber-500/40',
+        textAccent: 'text-amber-400',
+        label: 'MEDIUM',
+      };
+    case 'LOW':
+    default:
+      return {
+        category: 'LOW',
+        colorClass: 'text-emerald-400 bg-emerald-950/50 border-emerald-500/40',
+        badgeBg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+        barColor: 'bg-gradient-to-r from-emerald-400 to-teal-500',
+        glowClass: 'border-emerald-500/30',
+        textAccent: 'text-emerald-400',
+        label: 'LOW',
+      };
   }
-  if (score >= 0.3) {
-    return {
-      category: 'ELEVATED',
-      colorClass: 'text-amber-400 bg-amber-950/50 border-amber-500/40',
-      badgeBg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-      barColor: 'bg-gradient-to-r from-amber-400 to-orange-500',
-      glowClass: 'shadow-glow-amber border-amber-500/50',
-      textAccent: 'text-amber-400',
-      label: 'Medium Severity',
-    };
-  }
-  return {
-    category: 'LOW',
-    colorClass: 'text-emerald-400 bg-emerald-950/50 border-emerald-500/40',
-    badgeBg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    barColor: 'bg-gradient-to-r from-emerald-400 to-teal-500',
-    glowClass: 'border-emerald-500/30',
-    textAccent: 'text-emerald-400',
-    label: 'Low / Normal',
-  };
 }
 
 export function formatBytes(bytes, decimals = 2) {

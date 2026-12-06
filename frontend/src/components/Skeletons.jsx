@@ -2,8 +2,8 @@ import React from 'react';
 
 export function StatsSkeleton() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      {[1, 2, 3].map((i) => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      {[1, 2, 3, 4].map((i) => (
         <div
           key={i}
           className="bg-panel border border-socBorder/60 rounded-lg p-5 flex items-center justify-between"

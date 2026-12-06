@@ -14,9 +14,17 @@ import {
   AlertTriangle,
   Radio,
   RefreshCw,
+  Info,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { getScoreDetails, formatBytes, formatTimestamp, formatRelativeTime } from '../utils/formatters';
+import {
+  getSeverityDetails,
+  formatBytes,
+  formatTimestamp,
+  formatRelativeTime,
+  ANOMALY_SCORE_TOOLTIP,
+  RISK_SCORE_TOOLTIP,
+} from '../utils/formatters';
 
 export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
   const [copiedId, setCopiedId] = useState(null);
@@ -48,7 +56,8 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
 
   if (!model) return null;
 
-  const scoreInfo = getScoreDetails(model.anomaly_score);
+  const severityInfo = getSeverityDetails(model.severity);
+  const isMlModel = model.has_model !== false && model.model_id && model.model_id !== 'mdl-unknown';
 
   const copyToClipboard = (text, id) => {
     navigator.clipboard.writeText(typeof text === 'object' ? JSON.stringify(text, null, 2) : text);
@@ -74,12 +83,28 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
         {/* Drawer Header */}
         <div className="p-5 border-b border-socBorder bg-panel/90 flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase ${scoreInfo.badgeBg}`}>
-                {scoreInfo.category} SEVERITY
+            <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${severityInfo.badgeBg}`}>
+                {severityInfo.label} SEVERITY
               </span>
-              <span className="text-xs font-mono text-slate-400">
-                SCORE: <strong className="text-red-400">{(model.anomaly_score * 100).toFixed(1)}%</strong>
+              <span
+                className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase ${
+                  isMlModel
+                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                    : 'bg-slate-700/40 text-slate-300 border-slate-500/40'
+                }`}
+              >
+                {isMlModel ? 'ML MODEL' : 'CLOUD EVENT'}
+              </span>
+              <span className="text-xs font-mono text-slate-400 inline-flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
+                <span>ANOMALY:</span>
+                <strong className="text-slate-100">{(model.anomaly_score * 100).toFixed(1)}%</strong>
+                <Info className="w-3 h-3 text-slate-500" />
+              </span>
+              <span className="text-xs font-mono text-slate-400 inline-flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
+                <span>RISK:</span>
+                <strong className={severityInfo.textAccent}>{(model.risk_score ?? 0).toFixed(1)} / 100</strong>
+                <Info className="w-3 h-3 text-slate-500" />
               </span>
             </div>
             <h2 className="text-lg font-bold font-mono text-slate-100 flex items-center gap-2">

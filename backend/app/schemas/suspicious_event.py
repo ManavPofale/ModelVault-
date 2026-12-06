@@ -8,6 +8,8 @@ class SuspiciousEventResponse(BaseModel):
     event_id: str
     user_id: str | None = None
     model_id: str | None = None
+    source: str | None = None
+    event_name: str | None = None
     timestamp: datetime.datetime
     risk_score: float
     severity: str
@@ -15,6 +17,7 @@ class SuspiciousEventResponse(BaseModel):
     weight_exfiltration_suspected: bool
     exfiltration_confidence: float
     production_usage_detected: bool
+    reviewed: bool = False
     reason: str
     evidence: list[str] = Field(default_factory=list)
     related_events: list[str] = Field(default_factory=list)
@@ -22,6 +25,10 @@ class SuspiciousEventResponse(BaseModel):
     detected_at: datetime.datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class SuspiciousEventReviewUpdate(BaseModel):
+    reviewed: bool
 
 
 class PipelineExecutionReport(BaseModel):

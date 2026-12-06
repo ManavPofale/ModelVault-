@@ -93,7 +93,14 @@ async function request(endpoint, options = {}) {
 function normalizeSuspiciousEvent(item) {
   if (!item) return null;
   const itemKey = item.event_id || item.model_id || item.id;
-  const isReviewed = localReviewedState[itemKey] !== undefined ? localReviewedState[itemKey] : (item.reviewed || false);
+  const isReviewed =
+    item.reviewed !== undefined
+      ? Boolean(item.reviewed)
+      : (localReviewedState[itemKey] !== undefined ? localReviewedState[itemKey] : false);
+  const validSeverities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  const rawSeverity = String(item.severity || 'LOW').toUpperCase();
+  const normalizedSeverity = validSeverities.includes(rawSeverity) ? rawSeverity : 'LOW';
+  const hasModel = Boolean(item.model_id && item.model_id !== 'mdl-unknown');
 
   // Parse evidence array into standard event objects if strings are returned
   const formattedEvidence = Array.isArray(item.evidence)
@@ -101,9 +108,9 @@ function normalizeSuspiciousEvent(item) {
         if (typeof ev === 'string') {
           return {
             event_id: `ev-${idx + 1}`,
-            source: item.model_id?.includes('s3') ? 'S3' : 'MODEL_ACCESS',
-            event_name: 'SuspiciousActivity',
-            ip_address: item.ip_address || '198.51.100.42',
+            source: item.source || (hasModel ? 'MODEL_ACCESS' : 'CLOUD'),
+            event_name: item.event_name || 'SecurityActivity',
+            ip_address: item.ip_address || 'N/A',
             event_time_reconciled: item.timestamp || new Date().toISOString(),
             extra: { detail: ev }
           };
@@ -117,16 +124,20 @@ function normalizeSuspiciousEvent(item) {
     id: itemKey,
     event_id: item.event_id || itemKey,
     model_id: item.model_id || 'mdl-unknown',
-    has_model: Boolean(item.model_id && item.model_id !== 'mdl-unknown'),
-    model_name: item.model_name || item.model_id || (item.event_id ? `Cloud Event (${item.event_id})` : 'Cloud Infra Activity'),
+    has_model: hasModel,
+    source: item.source || (hasModel ? 'MODEL' : 'CLOUD'),
+    event_name: item.event_name || null,
+    model_name:
+      item.model_name ||
+      (hasModel ? item.model_id : (item.event_name ? `${item.source || 'CLOUD'} • ${item.event_name}` : `Cloud Event (${item.event_id || itemKey})`)),
     owner: item.owner || item.user_id || 'usr-unknown',
     user_id: item.user_id || item.owner || 'usr-unknown',
     flagged_at: item.timestamp || item.flagged_at || new Date().toISOString(),
     timestamp: item.timestamp || item.flagged_at || new Date().toISOString(),
-    anomaly_score: item.anomaly_score !== undefined && item.anomaly_score !== null ? item.anomaly_score : (item.risk_score ? item.risk_score / 100 : 0.85),
-    risk_score: item.risk_score !== undefined && item.risk_score !== null ? item.risk_score : 85.0,
-    severity: item.severity || 'CRITICAL',
-    reason: item.reason || 'Suspicious access pattern detected by ModelVault engine.',
+    anomaly_score: item.anomaly_score !== undefined && item.anomaly_score !== null ? Number(item.anomaly_score) : 0.0,
+    risk_score: item.risk_score !== undefined && item.risk_score !== null ? Number(item.risk_score) : 0.0,
+    severity: normalizedSeverity,
+    reason: item.reason || (normalizedSeverity === 'LOW' ? 'Low-risk anomaly' : 'No details recorded.'),
     evidence: formattedEvidence,
     reviewed: isReviewed,
   };
@@ -148,10 +159,12 @@ export const api = {
           total_models: data.total_models ?? 0,
           total_users: data.total_users ?? 0,
           total_events: data.total_events ?? 0,
-          flagged_count: data.models_at_risk !== undefined ? data.models_at_risk : (data.suspicious_events || data.anomalous_events || 0),
-          active_anomalies: data.anomalous_events || data.critical_events || 0,
-          suspicious_events: data.suspicious_events ?? 0,
           models_at_risk: data.models_at_risk ?? 0,
+          flagged_count: data.models_at_risk ?? 0,
+          total_incidents: data.suspicious_events ?? 0,
+          unreviewed_incidents: data.unreviewed_incidents ?? data.suspicious_events ?? 0,
+          active_anomalies: data.anomalous_events ?? 0,
+          suspicious_events: data.suspicious_events ?? 0,
           exfiltration_events: data.exfiltration_suspected_events ?? 0,
           production_usage_events: data.production_usage_events ?? 0,
           top_suspicious: (data.top_suspicious_events || []).map(normalizeSuspiciousEvent),
@@ -163,7 +176,10 @@ export const api = {
     // Fallback if configured
     return {
       total_models: mockData.stats.total_models,
+      models_at_risk: mockData.stats.flagged_count,
       flagged_count: mockData.stats.flagged_count,
+      total_incidents: mockData.flaggedModels.length,
+      unreviewed_incidents: mockData.flaggedModels.filter((m) => !m.reviewed).length,
       active_anomalies: mockData.stats.active_anomalies,
       top_suspicious: mockData.topSuspicious.map(normalizeSuspiciousEvent),
     };
@@ -470,11 +486,21 @@ export const api = {
   },
 
   /**
-   * Local triage mark / review
+   * PATCH /suspicious-events/{id}/review
+   * Persists analyst triage review state in backend database.
    */
-  async reviewFlaggedModel(modelId, reviewed = true) {
-    localReviewedState[modelId] = reviewed;
-    return { model_id: modelId, reviewed, status: 'success' };
+  async reviewFlaggedModel(incidentId, reviewed = true) {
+    localReviewedState[incidentId] = reviewed;
+    try {
+      const updated = await request(`/suspicious-events/${incidentId}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reviewed }),
+      });
+      return normalizeSuspiciousEvent(updated);
+    } catch (err) {
+      if (!USE_MOCK_FALLBACK) throw err;
+      return { event_id: incidentId, model_id: incidentId, reviewed, status: 'success' };
+    }
   },
 
   /**

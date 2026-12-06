@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { Flame, ChevronRight, Eye, ShieldAlert, Clock, User, HardDrive, Terminal } from 'lucide-react';
-import { getScoreDetails, formatRelativeTime, formatBytes } from '../utils/formatters';
+import { Flame, ChevronRight, Eye, ShieldAlert, Clock, User, HardDrive, Terminal, Info } from 'lucide-react';
+import {
+  getSeverityDetails,
+  formatRelativeTime,
+  formatBytes,
+  ANOMALY_SCORE_TOOLTIP,
+  RISK_SCORE_TOOLTIP,
+} from '../utils/formatters';
 
 export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
   const [expandedCard, setExpandedCard] = useState(null);
@@ -31,9 +37,10 @@ export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {topSuspicious.map((item, index) => {
           const rowKey = item.id || item.event_id || item.model_id;
-          const scoreInfo = getScoreDetails(item.anomaly_score);
+          const severityInfo = getSeverityDetails(item.severity);
           const isExpanded = expandedCard === rowKey;
           const primaryEvidence = item.evidence?.[0];
+          const isMlModel = item.has_model !== false && item.model_id && item.model_id !== 'mdl-unknown';
 
           return (
             <div
@@ -45,44 +52,72 @@ export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
               <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-red-500/20 via-red-500 to-red-500/20"></div>
 
               <div>
-                {/* Header: Rank + Model Name + Severity Badge */}
+                {/* Header: Rank + Model/Source + Severity Badge */}
                 <div className="flex items-start justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex items-center justify-center w-5 h-5 rounded bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-400">
-                      #{index + 1}
-                    </span>
-                    <h3 className="font-mono text-sm font-semibold text-slate-100 truncate group-hover:text-red-300 transition-colors" title={item.model_name}>
-                      {item.model_name}
-                    </h3>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="flex items-center justify-center w-5 h-5 rounded bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-400 shrink-0">
+                        #{index + 1}
+                      </span>
+                      <h3 className="font-mono text-sm font-semibold text-slate-100 truncate group-hover:text-red-300 transition-colors" title={item.model_name}>
+                        {item.model_name}
+                      </h3>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 pl-7">
+                      <span
+                        className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider ${
+                          isMlModel
+                            ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                            : 'bg-slate-700/40 text-slate-300 border-slate-500/40'
+                        }`}
+                      >
+                        {isMlModel ? 'ML MODEL' : 'CLOUD EVENT'}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 truncate">{item.event_id}</span>
+                    </div>
                   </div>
-                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase tracking-wider ${scoreInfo.badgeBg} shrink-0`}>
-                    {scoreInfo.category}
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase tracking-wider ${severityInfo.badgeBg} shrink-0`}>
+                    {severityInfo.label}
                   </span>
                 </div>
 
-                {/* Threat Gauge & Anomaly Score Bar */}
-                <div className="mb-4 bg-void/80 p-3 rounded-md border border-socBorder">
-                  <div className="flex justify-between items-center text-xs font-mono mb-1.5">
-                    <span className="text-slate-400 flex items-center gap-1">
-                      <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
-                      ANOMALY_SCORE
-                    </span>
-                    <span className="text-red-400 font-bold text-sm">
-                      {(item.anomaly_score * 100).toFixed(1)}%
-                      <span className="text-slate-500 text-xs ml-1">({item.anomaly_score.toFixed(2)})</span>
-                    </span>
+                {/* Anomaly Score Bar + Separate Risk Score Value */}
+                <div className="mb-4 bg-void/80 p-3 rounded-md border border-socBorder space-y-2.5">
+                  <div>
+                    <div className="flex justify-between items-center text-xs font-mono mb-1.5">
+                      <span className="text-slate-400 flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
+                        <ShieldAlert className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Anomaly Score</span>
+                        <Info className="w-3 h-3 text-slate-500" />
+                      </span>
+                      <span className="text-slate-100 font-bold text-sm" title={ANOMALY_SCORE_TOOLTIP}>
+                        {(item.anomaly_score * 100).toFixed(1)}%
+                        <span className="text-slate-500 text-xs ml-1">({item.anomaly_score.toFixed(2)})</span>
+                      </span>
+                    </div>
+                    {/* Anomaly Score Gauge Bar */}
+                    <div className="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden p-[1px]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${severityInfo.barColor}`}
+                        style={{ width: `${Math.min(item.anomaly_score * 100, 100)}%` }}
+                      ></div>
+                    </div>
                   </div>
-                  {/* Gauge Bar */}
-                  <div className="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden p-[1px]">
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ${scoreInfo.barColor}`}
-                      style={{ width: `${Math.min(item.anomaly_score * 100, 100)}%` }}
-                    ></div>
+
+                  {/* Distinct Composite Risk Score Label */}
+                  <div className="flex items-center justify-between pt-2 border-t border-socBorder/60 text-[11px] font-mono">
+                    <span className="text-slate-400 flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
+                      <span>Risk Score</span>
+                      <Info className="w-3 h-3 text-slate-500" />
+                    </span>
+                    <span className={`font-bold ${severityInfo.textAccent}`} title={RISK_SCORE_TOOLTIP}>
+                      {item.risk_score.toFixed(1)} / 100
+                    </span>
                   </div>
                 </div>
 
                 {/* Reason */}
-                <p className="text-xs text-slate-300 leading-relaxed mb-4 line-clamp-2">
+                <p className="text-xs text-slate-300 leading-relaxed mb-4 line-clamp-2" title={item.reason}>
                   {item.reason}
                 </p>
 

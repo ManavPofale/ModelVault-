@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
 
 router = APIRouter()
 
@@ -40,9 +41,12 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
         anom_flag_res = await db.execute(select(func.count(NormalizedEvent.event_id)).where(NormalizedEvent.anomaly_flag == True))
         anomalous_events = anom_flag_res.scalar() or 0
 
-    # 5. Suspicious Events
+    # 5. Suspicious Events & Unreviewed Incidents
     susp_count_res = await db.execute(select(func.count(SuspiciousEvent.id)))
     suspicious_events = susp_count_res.scalar() or 0
+
+    unrev_count_res = await db.execute(select(func.count(SuspiciousEvent.id)).where(SuspiciousEvent.reviewed == False))
+    unreviewed_incidents = unrev_count_res.scalar() or 0
 
     # 6. Critical Events
     crit_count_res = await db.execute(select(func.count(SuspiciousEvent.id)).where(SuspiciousEvent.severity == "CRITICAL"))
@@ -66,7 +70,12 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     production_usage_events = prod_count_res.scalar() or 0
 
     # 10. Top 3 Suspicious Events
-    top_events_res = await db.execute(select(SuspiciousEvent).order_by(SuspiciousEvent.risk_score.desc()).limit(3))
+    top_events_res = await db.execute(
+        select(SuspiciousEvent)
+        .options(selectinload(SuspiciousEvent.event))
+        .order_by(SuspiciousEvent.risk_score.desc())
+        .limit(3)
+    )
     top_suspicious_events = list(top_events_res.scalars().all())
 
     return DashboardSummaryResponse(
@@ -75,6 +84,7 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
         total_events=total_events,
         anomalous_events=anomalous_events,
         suspicious_events=suspicious_events,
+        unreviewed_incidents=unreviewed_incidents,
         critical_events=critical_events,
         models_at_risk=models_at_risk,
         exfiltration_suspected_events=exfiltration_suspected_events,
@@ -86,5 +96,10 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
 @router.get("/top-suspicious", response_model=list[SuspiciousEventResponse], tags=["Dashboard"])
 async def get_dashboard_top_suspicious(db: AsyncSession = Depends(get_db)):
     """Retrieves top 3 highest risk suspicious events for executive and analyst security dashboards."""
-    res = await db.execute(select(SuspiciousEvent).order_by(SuspiciousEvent.risk_score.desc()).limit(3))
+    res = await db.execute(
+        select(SuspiciousEvent)
+        .options(selectinload(SuspiciousEvent.event))
+        .order_by(SuspiciousEvent.risk_score.desc())
+        .limit(3)
+    )
     return list(res.scalars().all())

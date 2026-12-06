@@ -1,6 +1,6 @@
 import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -24,6 +24,7 @@ class SuspiciousEvent(Base):
     evidence: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     related_events: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     investigation_timeline: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
     detected_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         default=datetime.datetime.now(datetime.timezone.utc)
@@ -35,4 +36,16 @@ class SuspiciousEvent(Base):
         Index("idx_suspicious_model_time", "model_id", "timestamp"),
     )
 
-    event = relationship("NormalizedEvent")
+    event = relationship("NormalizedEvent", lazy="selectin")
+
+    @property
+    def source(self) -> str | None:
+        if "event" in inspect(self).unloaded or self.event is None:
+            return None
+        return self.event.source
+
+    @property
+    def event_name(self) -> str | None:
+        if "event" in inspect(self).unloaded or self.event is None:
+            return None
+        return self.event.event_name

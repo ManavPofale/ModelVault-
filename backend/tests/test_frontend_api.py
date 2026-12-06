@@ -17,8 +17,21 @@ async def test_frontend_api_contract_endpoints(client: AsyncClient, db_session: 
     assert summary_data["total_users"] == 3
     assert summary_data["total_events"] == 9
     assert summary_data["suspicious_events"] == 9
+    assert summary_data["unreviewed_incidents"] == 9
     assert summary_data["exfiltration_suspected_events"] >= 1
     assert len(summary_data["top_suspicious_events"]) == 3
+    assert summary_data["top_suspicious_events"][0]["severity"] in ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+
+    # Verify PATCH /api/v1/suspicious-events/{id}/review updates summary count
+    patch_resp = await client.patch("/api/v1/suspicious-events/s3-evt-302/review", json={"reviewed": True})
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["reviewed"] is True
+    summary_after = (await client.get("/api/v1/dashboard/summary")).json()
+    assert summary_after["unreviewed_incidents"] == 8
+    reviewed_list = (await client.get("/api/v1/suspicious-events?reviewed=true")).json()
+    assert len(reviewed_list) == 1
+    assert reviewed_list[0]["event_id"] == "s3-evt-302"
+    assert reviewed_list[0]["source"] == "S3"
 
     # 3. GET /api/v1/dashboard/top-suspicious
     top_dash_resp = await client.get("/api/v1/dashboard/top-suspicious")

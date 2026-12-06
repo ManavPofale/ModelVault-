@@ -9,6 +9,7 @@ class DashboardSummaryResponse(BaseModel):
     total_events: int
     anomalous_events: int
     suspicious_events: int
+    unreviewed_incidents: int = 0
     critical_events: int
     models_at_risk: int
     exfiltration_suspected_events: int

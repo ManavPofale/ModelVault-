@@ -1,6 +1,13 @@
 import React from 'react';
-import { ShieldAlert, CheckCircle2, AlertCircle, ChevronRight, User, Terminal, ExternalLink } from 'lucide-react';
-import { getScoreDetails, formatRelativeTime, formatTimestamp, formatUtcTime } from '../utils/formatters';
+import { ShieldAlert, CheckCircle2, AlertCircle, ChevronRight, User, Terminal, Info } from 'lucide-react';
+import {
+  getSeverityDetails,
+  formatRelativeTime,
+  formatTimestamp,
+  formatUtcTime,
+  ANOMALY_SCORE_TOOLTIP,
+  RISK_SCORE_TOOLTIP,
+} from '../utils/formatters';
 
 export default function FlaggedModelsTable({
   models,
@@ -42,9 +49,21 @@ export default function FlaggedModelsTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-socBorder bg-void/50 text-[11px] font-mono uppercase tracking-wider text-slate-400">
-              <th className="py-3 px-4 font-semibold">Model Identifier</th>
+              <th className="py-3 px-4 font-semibold">Model / Source</th>
               <th className="py-3 px-4 font-semibold">Owner / Identity</th>
-              <th className="py-3 px-4 font-semibold">Anomaly Score</th>
+              <th className="py-3 px-4 font-semibold">Severity</th>
+              <th className="py-3 px-4 font-semibold">
+                <span className="inline-flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
+                  <span>Anomaly Score</span>
+                  <Info className="w-3 h-3 text-slate-500" />
+                </span>
+              </th>
+              <th className="py-3 px-4 font-semibold">
+                <span className="inline-flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
+                  <span>Risk Score</span>
+                  <Info className="w-3 h-3 text-slate-500" />
+                </span>
+              </th>
               <th className="py-3 px-4 font-semibold hidden md:table-cell">Primary Reason</th>
               <th className="py-3 px-4 font-semibold">Last Flagged</th>
               <th className="py-3 px-4 font-semibold text-center">Triage Status</th>
@@ -54,8 +73,9 @@ export default function FlaggedModelsTable({
           <tbody className="divide-y divide-socBorder/60 text-xs font-mono">
             {models.map((item) => {
               const rowKey = item.id || item.event_id || item.model_id;
-              const scoreInfo = getScoreDetails(item.anomaly_score);
+              const severityInfo = getSeverityDetails(item.severity);
               const isSelected = selectedModelId === rowKey;
+              const isMlModel = item.has_model !== false && item.model_id && item.model_id !== 'mdl-unknown';
 
               return (
                 <tr
@@ -67,13 +87,24 @@ export default function FlaggedModelsTable({
                       : 'hover:bg-surface/70 hover:border-l-2 hover:border-l-red-500/80'
                   }`}
                 >
-                  {/* 1. Model Name */}
+                  {/* 1. Model / Source with Type Tag */}
                   <td className="py-3.5 px-4 font-mono">
-                    <div className="font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors flex items-center gap-2">
-                      <span>{item.model_name}</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 ${
+                          isMlModel
+                            ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                            : 'bg-slate-700/40 text-slate-300 border-slate-500/40'
+                        }`}
+                      >
+                        {isMlModel ? 'ML MODEL' : 'CLOUD EVENT'}
+                      </span>
+                      <span className="font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors">
+                        {item.model_name}
+                      </span>
                     </div>
-                    <div className="text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
-                      {item.has_model === false ? item.event_id : `${item.model_id}${item.event_id && item.event_id !== item.model_id ? ` • ${item.event_id}` : ''}`}
+                    <div className="text-[10px] text-slate-500 font-mono truncate max-w-[240px] mt-0.5">
+                      {!isMlModel ? item.event_id : `${item.model_id}${item.event_id && item.event_id !== item.model_id ? ` • ${item.event_id}` : ''}`}
                     </div>
                   </td>
 
@@ -85,28 +116,42 @@ export default function FlaggedModelsTable({
                     </div>
                   </td>
 
-                  {/* 3. Anomaly Score with Visual Tag */}
+                  {/* 3. Backend Severity Badge */}
                   <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-[11px] font-bold ${scoreInfo.badgeBg}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-                        {item.anomaly_score.toFixed(2)}
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wider ${severityInfo.badgeBg}`}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                      {severityInfo.label}
+                    </span>
+                  </td>
+
+                  {/* 4. Anomaly Score Bar (0-1 shown as %) */}
+                  <td className="py-3.5 px-4" title={ANOMALY_SCORE_TOOLTIP}>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-100 font-bold text-xs w-12">
+                        {(item.anomaly_score * 100).toFixed(0)}%
                       </span>
-                      {/* Mini bar gauge */}
-                      <div className="w-12 bg-slate-800 rounded-full h-1.5 overflow-hidden hidden sm:block">
+                      <div className="w-14 bg-slate-800 rounded-full h-1.5 overflow-hidden hidden sm:block">
                         <div
-                          className={`h-full ${scoreInfo.barColor}`}
+                          className={`h-full ${severityInfo.barColor}`}
                           style={{ width: `${Math.min(item.anomaly_score * 100, 100)}%` }}
                         ></div>
                       </div>
                     </div>
                   </td>
 
-                  {/* 4. Primary Reason */}
-                  <td className="py-3.5 px-4 text-slate-400 font-sans text-xs max-w-xs truncate hidden md:table-cell" title={item.reason}>
-                    {item.reason}
+                  {/* 5. Composite Risk Score (/100) */}
+                  <td className="py-3.5 px-4 whitespace-nowrap" title={RISK_SCORE_TOOLTIP}>
+                    <span className={`font-bold text-xs ${severityInfo.textAccent}`}>
+                      {item.risk_score.toFixed(1)}
+                    </span>
+                    <span className="text-[10px] text-slate-500"> / 100</span>
+                  </td>
+
+                  {/* 6. Primary Reason with line-clamp-2 & full tooltip */}
+                  <td className="py-3.5 px-4 text-slate-300 font-sans text-xs max-w-sm hidden md:table-cell">
+                    <div className="line-clamp-2 leading-relaxed" title={item.reason}>
+                      {item.reason}
+                    </div>
                   </td>
 
                   {/* 5. Last Flagged Time */}
