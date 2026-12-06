@@ -69,7 +69,16 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     prod_count_res = await db.execute(select(func.count(NormalizedEvent.event_id)).where(NormalizedEvent.source == "MODEL"))
     production_usage_events = prod_count_res.scalar() or 0
 
-    # 10. Top 3 Suspicious Events
+    # 10. Dataset Window (earliest and latest event timestamps)
+    window_res = await db.execute(
+        select(
+            func.min(NormalizedEvent.event_time_reconciled),
+            func.max(NormalizedEvent.event_time_reconciled)
+        )
+    )
+    dataset_window_start, dataset_window_end = window_res.first() or (None, None)
+
+    # 11. Top 3 Suspicious Events
     top_events_res = await db.execute(
         select(SuspiciousEvent)
         .options(selectinload(SuspiciousEvent.event))
@@ -89,6 +98,8 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
         models_at_risk=models_at_risk,
         exfiltration_suspected_events=exfiltration_suspected_events,
         production_usage_events=production_usage_events,
+        dataset_window_start=dataset_window_start,
+        dataset_window_end=dataset_window_end,
         top_suspicious_events=[SuspiciousEventResponse.model_validate(e) for e in top_suspicious_events]
     )
 

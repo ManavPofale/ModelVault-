@@ -19,6 +19,9 @@ async def test_frontend_api_contract_endpoints(client: AsyncClient, db_session: 
     assert summary_data["suspicious_events"] == 9
     assert summary_data["unreviewed_incidents"] == 9
     assert summary_data["exfiltration_suspected_events"] >= 1
+    assert summary_data["dataset_window_start"] is not None
+    assert summary_data["dataset_window_end"] is not None
+    assert summary_data["dataset_window_start"] <= summary_data["dataset_window_end"]
     assert len(summary_data["top_suspicious_events"]) == 3
     assert summary_data["top_suspicious_events"][0]["severity"] in ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 

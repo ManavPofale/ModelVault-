@@ -49,7 +49,7 @@ function ToastItem({ toast, onRemove }) {
           {typeConfig.icon}
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface border border-socBorder text-slate-400">
+              <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-surface border border-socBorder text-slate-300">
                 {typeConfig.tag}
               </span>
               <h4 className={`text-xs font-bold ${typeConfig.titleColor}`}>

@@ -15,7 +15,7 @@ async def test_v1_health_endpoint(client: AsyncClient):
     response = await client.get("/api/v1/health")
     assert response.status_code == 200
     data = response.json()
-    assert "status" in data
+    assert data["status"] == "ok"
     assert data["service"] == "modelvault"
-    assert "version" in data
-    assert "database" in data
+    assert isinstance(data["version"], str) and len(data["version"]) > 0
+    assert data["database"] == "connected"

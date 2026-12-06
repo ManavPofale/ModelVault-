@@ -49,7 +49,7 @@ export default class ErrorBoundary extends React.Component {
 
             {/* Error detail box */}
             <div className="bg-void p-4 rounded border border-socBorder text-xs mb-6 overflow-x-auto text-red-300">
-              <div className="text-slate-500 text-[10px] mb-1 flex items-center gap-1">
+              <div className="text-slate-300 text-[11px] mb-1 flex items-center gap-1">
                 <Terminal className="w-3 h-3" />
                 <span>EXCEPTION_TRACE</span>
               </div>
@@ -57,8 +57,8 @@ export default class ErrorBoundary extends React.Component {
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[11px] text-slate-500">
-                MODELVAULT RECOVERY AGENT // v2.4
+              <span className="text-[11px] text-slate-300">
+                MODELVAULT RECOVERY AGENT
               </span>
               <button
                 onClick={this.handleReset}

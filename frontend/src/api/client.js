@@ -148,6 +148,31 @@ function normalizeSuspiciousEvent(item) {
  */
 export const api = {
   /**
+   * GET /api/v1/health
+   * Live backend & database health check (never mocked offline/online).
+   */
+  async getHealth() {
+    const url = `${BASE_URL.replace(/\/$/, '')}/health`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) {
+        throw new ApiError(`Health check returned HTTP ${response.status}`, response.status);
+      }
+      return await response.json();
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err instanceof ApiError) throw err;
+      throw new ApiError(err?.message || 'Backend health check unreachable', 0);
+    }
+  },
+
+  /**
    * GET /dashboard/summary
    * Returns complete telemetry stats and top suspicious incidents.
    */
@@ -167,12 +192,17 @@ export const api = {
           suspicious_events: data.suspicious_events ?? 0,
           exfiltration_events: data.exfiltration_suspected_events ?? 0,
           production_usage_events: data.production_usage_events ?? 0,
+          dataset_window_start: data.dataset_window_start || null,
+          dataset_window_end: data.dataset_window_end || null,
           top_suspicious: (data.top_suspicious_events || []).map(normalizeSuspiciousEvent),
         };
       }
     } catch (err) {
       if (!USE_MOCK_FALLBACK) throw err;
     }
+    const mockTimes = mockData.flaggedModels
+      .map((m) => new Date(m.flagged_at).getTime())
+      .filter((t) => !Number.isNaN(t));
     // Fallback if configured
     return {
       total_models: mockData.stats.total_models,
@@ -181,6 +211,8 @@ export const api = {
       total_incidents: mockData.flaggedModels.length,
       unreviewed_incidents: mockData.flaggedModels.filter((m) => !m.reviewed).length,
       active_anomalies: mockData.stats.active_anomalies,
+      dataset_window_start: mockTimes.length ? new Date(Math.min(...mockTimes)).toISOString() : null,
+      dataset_window_end: mockTimes.length ? new Date(Math.max(...mockTimes)).toISOString() : null,
       top_suspicious: mockData.topSuspicious.map(normalizeSuspiciousEvent),
     };
   },

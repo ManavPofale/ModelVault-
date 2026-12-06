@@ -10,7 +10,8 @@ import { StatsSkeleton, TopSuspiciousSkeleton, TableSkeleton } from '../componen
 import { api } from '../api/client';
 import { useDebounce } from '../hooks/useDebounce';
 import { useToast } from '../context/ToastContext';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { formatTimestamp } from '../utils/formatters';
+import { AlertCircle, RefreshCw, Calendar } from 'lucide-react';
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
@@ -368,14 +369,24 @@ export default function Dashboard() {
 
         {/* Section 3: Filter Bar & Main Flagged Models Table */}
         <section>
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-slate-100 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
               <span>All Flagged Model Incidents</span>
             </h2>
-            <span className="text-xs font-mono text-slate-400">
-              Showing {filteredModels.length} of {enrichedFlaggedModels.length} incidents
-            </span>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-300">
+              {stats?.dataset_window_start && stats?.dataset_window_end && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface border border-socBorder text-[11px] text-slate-200">
+                  <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span>
+                    Dataset window: {formatTimestamp(stats.dataset_window_start)} to {formatTimestamp(stats.dataset_window_end)}
+                  </span>
+                </span>
+              )}
+              <span>
+                Showing {filteredModels.length} of {enrichedFlaggedModels.length} incidents
+              </span>
+            </div>
           </div>
 
           <FilterBar

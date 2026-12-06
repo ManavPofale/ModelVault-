@@ -43,7 +43,7 @@ export default function FilterBar({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search model / reason..."
-              className="w-full pl-9 pr-3 py-1.5 bg-surface border border-socBorder rounded text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all"
+              className="w-full pl-9 pr-3 py-1.5 bg-surface border border-socBorder rounded text-xs font-mono text-slate-200 placeholder-slate-400 focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all"
             />
           </div>
 
@@ -159,14 +159,14 @@ export default function FilterBar({
       {/* Custom Date Range Picker inputs when CUSTOM is selected */}
       {timeRange === 'CUSTOM' && (
         <div className="mt-3 pt-3 border-t border-socBorder/80 flex flex-wrap items-center gap-3 text-xs font-mono">
-          <span className="text-slate-400">Date Range:</span>
+          <span className="text-slate-300">Date Range:</span>
           <input
             type="date"
             value={customStartDate}
             onChange={(e) => setCustomStartDate(e.target.value)}
             className="bg-surface border border-socBorder rounded px-2.5 py-1 text-slate-200 focus:outline-none focus:border-cyan-500/60"
           />
-          <span className="text-slate-500">to</span>
+          <span className="text-slate-400">to</span>
           <input
             type="date"
             value={customEndDate}

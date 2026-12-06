@@ -20,14 +20,14 @@ export default function StatsStrip({ stats }) {
         <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-cyan-500/10 transition-all"></div>
         <div className="flex items-start justify-between">
           <div>
-            <div className="flex items-center gap-1.5 text-slate-400 text-xs font-mono tracking-wider uppercase mb-1">
+            <div className="flex items-center gap-1.5 text-slate-300 text-xs font-mono tracking-wider uppercase mb-1">
               <span>Models Monitored</span>
-              <Info className="w-3 h-3 text-slate-500" />
+              <Info className="w-3 h-3 text-slate-400" />
             </div>
             <div className="text-3xl font-bold font-mono text-slate-100 tracking-tight">
               {totalModels}
             </div>
-            <div className="flex items-center gap-1.5 mt-2.5 text-xs text-slate-400">
+            <div className="flex items-center gap-1.5 mt-2.5 text-xs text-slate-300">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>100% telemetry coverage</span>
             </div>
@@ -52,7 +52,7 @@ export default function StatsStrip({ stats }) {
             </div>
             <div className="text-3xl font-bold font-mono text-red-400 tracking-tight flex items-baseline gap-2">
               {flaggedModels}
-              <span className="text-xs font-normal text-slate-400 font-sans">
+              <span className="text-xs font-normal text-slate-300 font-sans">
                 ({fleetPct}% of fleet)
               </span>
             </div>
@@ -77,12 +77,12 @@ export default function StatsStrip({ stats }) {
           <div>
             <div className="flex items-center gap-1.5 text-slate-300 text-xs font-mono tracking-wider uppercase mb-1">
               <span>Total Incidents</span>
-              <Info className="w-3 h-3 text-slate-500" />
+              <Info className="w-3 h-3 text-slate-400" />
             </div>
             <div className="text-3xl font-bold font-mono text-slate-100 tracking-tight">
               {totalIncidents}
             </div>
-            <div className="flex items-center gap-1.5 mt-2.5 text-xs text-slate-400 font-mono">
+            <div className="flex items-center gap-1.5 mt-2.5 text-xs text-slate-300 font-mono">
               <Activity className="w-3.5 h-3.5 text-cyan-400" />
               <span>Full cross-source audit log</span>
             </div>

@@ -25,6 +25,7 @@ import {
   ANOMALY_SCORE_TOOLTIP,
   RISK_SCORE_TOOLTIP,
 } from '../utils/formatters';
+import { SeverityBadge, SourceTypeBadge } from './SeverityBadge';
 
 export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
   const [copiedId, setCopiedId] = useState(null);
@@ -84,34 +85,24 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
         <div className="p-5 border-b border-socBorder bg-panel/90 flex items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${severityInfo.badgeBg}`}>
-                {severityInfo.label} SEVERITY
-              </span>
-              <span
-                className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase ${
-                  isMlModel
-                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
-                    : 'bg-slate-700/40 text-slate-300 border-slate-500/40'
-                }`}
-              >
-                {isMlModel ? 'ML MODEL' : 'CLOUD EVENT'}
-              </span>
-              <span className="text-xs font-mono text-slate-400 inline-flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
+              <SeverityBadge severity={model.severity} suffix="SEVERITY" />
+              <SourceTypeBadge isMlModel={isMlModel} />
+              <span className="text-xs font-mono text-slate-300 inline-flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
                 <span>ANOMALY:</span>
                 <strong className="text-slate-100">{(model.anomaly_score * 100).toFixed(1)}%</strong>
-                <Info className="w-3 h-3 text-slate-500" />
+                <Info className="w-3 h-3 text-slate-400" />
               </span>
-              <span className="text-xs font-mono text-slate-400 inline-flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
+              <span className="text-xs font-mono text-slate-300 inline-flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
                 <span>RISK:</span>
                 <strong className={severityInfo.textAccent}>{(model.risk_score ?? 0).toFixed(1)} / 100</strong>
-                <Info className="w-3 h-3 text-slate-500" />
+                <Info className="w-3 h-3 text-slate-400" />
               </span>
             </div>
             <h2 className="text-lg font-bold font-mono text-slate-100 flex items-center gap-2">
               <Terminal className="w-5 h-5 text-red-500" />
               <span>{model.model_name}</span>
             </h2>
-            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+            <div className="text-[11px] font-mono text-slate-300 mt-0.5">
               {model.has_model === false ? `EVENT_ID: ${model.event_id}` : `MODEL_ID: ${model.model_id}${model.event_id && model.event_id !== model.model_id ? ` • EVENT_ID: ${model.event_id}` : ''}`}
             </div>
           </div>
@@ -154,18 +145,19 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
         </div>
 
         {/* Metadata Telemetry Bar */}
-        <div className="grid grid-cols-3 gap-2 p-4 bg-surface/40 border-b border-socBorder text-xs font-mono">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-4 bg-surface/40 border-b border-socBorder text-xs font-mono">
           <div className="bg-panel p-2.5 rounded border border-socBorder">
-            <span className="text-slate-500 block text-[10px] uppercase">Model Owner</span>
-            <span className="text-slate-200 font-semibold truncate block">{model.owner}</span>
+            <span className="text-slate-300 block text-[11px] uppercase">Model / Event Owner</span>
+            <span className="text-slate-100 font-semibold truncate block mt-0.5">{model.owner}</span>
+          </div>
+          <div className="bg-panel p-2.5 rounded border border-socBorder" title={`Relative age: ${formatRelativeTime(model.flagged_at)}`}>
+            <span className="text-slate-300 block text-[11px] uppercase">Event Timestamp</span>
+            <span className="text-slate-100 font-semibold block mt-0.5">{formatTimestamp(model.flagged_at)}</span>
+            <span className="text-slate-300 text-[11px] block">{formatRelativeTime(model.flagged_at)}</span>
           </div>
           <div className="bg-panel p-2.5 rounded border border-socBorder">
-            <span className="text-slate-500 block text-[10px] uppercase">Flagged Timestamp</span>
-            <span className="text-slate-200 font-semibold truncate block">{formatRelativeTime(model.flagged_at)}</span>
-          </div>
-          <div className="bg-panel p-2.5 rounded border border-socBorder">
-            <span className="text-slate-500 block text-[10px] uppercase">Evidence Events</span>
-            <span className="text-cyan-400 font-semibold block">
+            <span className="text-slate-300 block text-[11px] uppercase">Evidence Events</span>
+            <span className="text-cyan-300 font-semibold block mt-0.5">
               {isLoading ? 'Querying...' : `${evidenceList.length} Recorded`}
             </span>
           </div>
@@ -241,44 +233,44 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
                     className="bg-panel border border-socBorder rounded-lg p-4 transition-all hover:border-socBorderLight relative"
                   >
                     {/* Event Header */}
-                    <div className="flex items-center justify-between border-b border-socBorder/60 pb-2 mb-3">
+                    <div className="flex items-center justify-between border-b border-socBorder/60 pb-2 mb-3 gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-400 font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold text-[11px]">
                           {evt.source}
                         </span>
                         <span className="font-bold text-slate-100">{evt.event_name}</span>
                       </div>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-slate-300" title={formatRelativeTime(evt.event_time_reconciled)}>
                         {formatTimestamp(evt.event_time_reconciled)}
                       </span>
                     </div>
 
                     {/* Telemetry Row */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-300 mb-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-200 mb-3">
                       <div className="flex items-center gap-1.5">
-                        <Network className="w-3.5 h-3.5 text-slate-500" />
-                        <span className="text-slate-400">IP Origin:</span>
+                        <Network className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="text-slate-300">IP Origin:</span>
                         <span className="text-slate-100 font-semibold bg-surface px-1.5 py-0.5 rounded border border-socBorder">
                           {evt.ip_address}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-slate-500" />
-                        <span className="text-slate-400">Event ID:</span>
-                        <span className="text-slate-400 truncate">{evt.event_id}</span>
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="text-slate-300">Event ID:</span>
+                        <span className="text-slate-200 truncate">{evt.event_id}</span>
                       </div>
                     </div>
 
                     {/* Extra Telemetry JSON Metadata */}
                     {evt.extra && (
                       <div className="bg-void/90 p-3 rounded border border-socBorder/80 text-[11px]">
-                        <div className="flex justify-between items-center text-slate-500 mb-2 border-b border-socBorder/40 pb-1">
-                          <span className="uppercase text-[10px] font-bold tracking-wider">
-                            Payload Telemetry & Flags
+                        <div className="flex justify-between items-center text-slate-300 mb-2 border-b border-socBorder/40 pb-1">
+                          <span className="uppercase text-[11px] font-bold tracking-wider">
+                            Payload Telemetry &amp; Flags
                           </span>
                           <button
                             onClick={() => copyToClipboard(evt.extra, evt.event_id)}
-                            className="hover:text-slate-300 text-[10px] flex items-center gap-1"
+                            className="hover:text-slate-100 text-[11px] flex items-center gap-1"
                           >
                             {copiedId === evt.event_id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                             <span>{copiedId === evt.event_id ? 'Copied' : 'Copy'}</span>
@@ -292,7 +284,7 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
                   </div>
                 ))
               ) : (
-                <div className="p-8 text-center text-slate-500">
+                <div className="p-8 text-center text-slate-300">
                   No individual access events attached to this record.
                 </div>
               )}
