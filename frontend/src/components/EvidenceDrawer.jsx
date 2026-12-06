@@ -6,6 +6,8 @@ import {
   Terminal,
   Clock,
   User,
+  UserCheck,
+  UserPlus,
   HardDrive,
   Network,
   Copy,
@@ -15,6 +17,10 @@ import {
   Radio,
   RefreshCw,
   Info,
+  KeyRound,
+  Cpu,
+  Download,
+  Server,
 } from 'lucide-react';
 import { api } from '../api/client';
 import {
@@ -27,11 +33,56 @@ import {
 } from '../utils/formatters';
 import { SeverityBadge, SourceTypeBadge } from './SeverityBadge';
 
-export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
+const STAGE_STYLES = {
+  IDENTITY_COMPROMISE: {
+    label: 'Identity Compromise',
+    badgeClass: 'bg-amber-950/70 text-amber-300 border-amber-500/50',
+    dotClass: 'bg-amber-400 border-amber-300',
+    cardClass: 'border-amber-500/40 bg-amber-950/10',
+    Icon: KeyRound,
+  },
+  MODEL_ACCESS: {
+    label: 'Model Access',
+    badgeClass: 'bg-cyan-950/70 text-cyan-300 border-cyan-500/50',
+    dotClass: 'bg-cyan-400 border-cyan-300',
+    cardClass: 'border-cyan-500/40 bg-cyan-950/10',
+    Icon: Cpu,
+  },
+  EXFILTRATION_ATTEMPT: {
+    label: 'Exfiltration Attempt',
+    badgeClass: 'bg-red-950/80 text-red-300 border-red-500/60',
+    dotClass: 'bg-red-500 border-red-300',
+    cardClass: 'border-red-500/50 bg-red-950/20',
+    Icon: Download,
+  },
+  COMPUTE_PIVOT: {
+    label: 'Compute Pivot',
+    badgeClass: 'bg-orange-950/70 text-orange-300 border-orange-500/50',
+    dotClass: 'bg-orange-400 border-orange-300',
+    cardClass: 'border-orange-500/40 bg-orange-950/10',
+    Icon: Server,
+  },
+  NORMAL_ACTIVITY: {
+    label: 'Baseline Activity',
+    badgeClass: 'bg-surface text-slate-300 border-socBorder',
+    dotClass: 'bg-slate-400 border-slate-300',
+    cardClass: 'border-socBorder bg-panel',
+    Icon: CheckCircle2,
+  },
+};
+
+export default function EvidenceDrawer({
+  model,
+  onClose,
+  onToggleReviewed,
+  onAssignToMe,
+  currentOperator = 'soc-analyst',
+}) {
   const [copiedId, setCopiedId] = useState(null);
-  const [activeTab, setActiveTab] = useState('events'); // 'events' | 'raw_json'
+  const [activeTab, setActiveTab] = useState('events'); // 'events' | 'identity_timeline' | 'raw_json'
 
   const incidentKey = model?.event_id || model?.id || model?.model_id;
+  const targetUserId = model?.user_id;
 
   // On-demand evidence fetching via React Query
   const {
@@ -44,6 +95,20 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
     queryKey: ['evidence', incidentKey],
     queryFn: () => api.getModelEvidence(model),
     enabled: !!incidentKey,
+    staleTime: 60000,
+  });
+
+  // Read-only chronological identity attack-chain timeline
+  const {
+    data: identityTimelineData,
+    isLoading: isIdentityLoading,
+    isError: isIdentityError,
+    error: identityError,
+    refetch: refetchIdentity,
+  } = useQuery({
+    queryKey: ['identity-timeline', targetUserId],
+    queryFn: () => api.getIdentityTimeline(targetUserId),
+    enabled: !!targetUserId && targetUserId !== 'usr-unknown',
     staleTime: 60000,
   });
 
@@ -107,21 +172,40 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
+              type="button"
+              onClick={() => onAssignToMe?.(incidentKey)}
+              className={`px-3 py-1.5 rounded text-xs font-mono font-semibold flex items-center gap-1.5 transition-all border ${
+                model.assigned_to
+                  ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40 hover:bg-cyan-900/60'
+                  : 'bg-surface text-slate-200 border-socBorder hover:border-cyan-500/50 hover:text-cyan-300'
+              }`}
+              title={
+                model.assigned_to === currentOperator
+                  ? `Assigned to ${model.assigned_to} (click to unassign)`
+                  : `Assign incident to ${currentOperator}`
+              }
+            >
+              {model.assigned_to ? <UserCheck className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+              <span>{model.assigned_to || 'Assign to me'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onToggleReviewed(incidentKey)}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold flex items-center gap-1.5 transition-all ${
                 model.reviewed
-                  ? 'bg-emerald-950/70 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-900/60'
-                  : 'bg-red-950/70 text-red-400 border border-red-500/40 hover:bg-red-900/60'
+                  ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'
+                  : 'bg-red-950/70 text-red-300 border border-red-500/40 hover:bg-red-900/60'
               }`}
             >
               {model.reviewed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-              <span>{model.reviewed ? 'Marked Reviewed' : 'Mark Reviewed'}</span>
+              <span>{model.reviewed ? 'Reviewed' : 'Mark reviewed'}</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-surface border border-transparent hover:border-socBorder transition-colors"
+              className="p-1.5 rounded-md text-slate-300 hover:text-slate-100 hover:bg-surface border border-transparent hover:border-socBorder transition-colors"
               title="Close drawer (Esc)"
             >
               <X className="w-5 h-5" />
@@ -135,9 +219,9 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <div>
               <h4 className="text-xs font-mono font-bold text-red-300 uppercase tracking-wide">
-                Anomaly Reason / Indicator
+                Incident Indicator / Reason
               </h4>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              <p className="text-xs text-slate-200 mt-1 leading-relaxed">
                 {model.reason}
               </p>
             </div>
@@ -147,8 +231,11 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
         {/* Metadata Telemetry Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-4 bg-surface/40 border-b border-socBorder text-xs font-mono">
           <div className="bg-panel p-2.5 rounded border border-socBorder">
-            <span className="text-slate-300 block text-[11px] uppercase">Model / Event Owner</span>
+            <span className="text-slate-300 block text-[11px] uppercase">Identity / Assigned</span>
             <span className="text-slate-100 font-semibold truncate block mt-0.5">{model.owner}</span>
+            <span className="text-cyan-300 text-[11px] truncate block">
+              Assignee: {model.assigned_to || 'Unassigned'}
+            </span>
           </div>
           <div className="bg-panel p-2.5 rounded border border-socBorder" title={`Relative age: ${formatRelativeTime(model.flagged_at)}`}>
             <span className="text-slate-300 block text-[11px] uppercase">Event Timestamp</span>
@@ -164,24 +251,37 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
         </div>
 
         {/* Tab Switcher */}
-        <div className="px-5 pt-3 bg-panel border-b border-socBorder flex items-center justify-between">
+        <div className="px-5 pt-3 bg-panel border-b border-socBorder flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-4 text-xs font-mono">
             <button
+              type="button"
               onClick={() => setActiveTab('events')}
               className={`pb-2.5 font-bold transition-colors border-b-2 ${
                 activeTab === 'events'
                   ? 'border-cyan-400 text-cyan-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  : 'border-transparent text-slate-300 hover:text-slate-100'
               }`}
             >
-              Reconciled Access Events ({isLoading ? '...' : evidenceList.length})
+              Access Events ({isLoading ? '...' : evidenceList.length})
             </button>
             <button
+              type="button"
+              onClick={() => setActiveTab('identity_timeline')}
+              className={`pb-2.5 font-bold transition-colors border-b-2 ${
+                activeTab === 'identity_timeline'
+                  ? 'border-cyan-400 text-cyan-400'
+                  : 'border-transparent text-slate-300 hover:text-slate-100'
+              }`}
+            >
+              Identity Timeline ({isIdentityLoading ? '...' : (identityTimelineData?.total_events_count ?? 0)})
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('raw_json')}
               className={`pb-2.5 font-bold transition-colors border-b-2 ${
                 activeTab === 'raw_json'
                   ? 'border-cyan-400 text-cyan-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  : 'border-transparent text-slate-300 hover:text-slate-100'
               }`}
             >
               Raw JSON Payload
@@ -286,6 +386,119 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
               ) : (
                 <div className="p-8 text-center text-slate-300">
                   No individual access events attached to this record.
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'identity_timeline' ? (
+            /* Chronological Identity Attack-Chain Timeline */
+            <div className="space-y-4">
+              <div className="bg-panel border border-socBorder rounded-lg p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <div className="text-[11px] uppercase text-slate-300">Selected Identity</div>
+                    <div className="text-sm font-bold text-slate-100 flex items-center gap-2 mt-0.5">
+                      <User className="w-4 h-4 text-cyan-400" />
+                      <span>{identityTimelineData?.username || model.owner}</span>
+                      {identityTimelineData?.role && (
+                        <span className="text-[11px] font-normal px-2 py-0.5 rounded bg-surface border border-socBorder text-slate-300">
+                          {identityTimelineData.role}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/50 text-amber-300 font-bold">
+                      Compromise: {identityTimelineData?.compromise_events_count ?? 0}
+                    </span>
+                    <span className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-950/50 text-cyan-300 font-bold">
+                      Model Access: {identityTimelineData?.model_access_events_count ?? 0}
+                    </span>
+                    <span className="px-2 py-0.5 rounded border border-red-500/50 bg-red-950/60 text-red-300 font-bold">
+                      Exfiltration: {identityTimelineData?.exfiltration_events_count ?? 0}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-300 font-sans">
+                  Chronological cross-source activity reconstructed from correlated IAM, EC2, S3, and Model Access logs.
+                </p>
+              </div>
+
+              {isIdentityLoading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-20 skeleton-shimmer rounded-lg border border-socBorder"></div>
+                  ))}
+                </div>
+              ) : isIdentityError ? (
+                <div className="p-6 text-center bg-red-950/20 border border-red-500/30 rounded-lg">
+                  <AlertTriangle className="w-6 h-6 text-red-400 mx-auto mb-2" />
+                  <p className="text-xs text-red-300 font-bold">Failed to load identity timeline</p>
+                  <p className="text-xs text-slate-300 mt-1">{identityError?.message}</p>
+                  <button
+                    type="button"
+                    onClick={() => refetchIdentity()}
+                    className="mt-3 px-3 py-1.5 rounded bg-surface border border-socBorder text-xs text-slate-200 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : (identityTimelineData?.timeline || []).length > 0 ? (
+                <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-socBorder">
+                  {identityTimelineData.timeline.map((step, idx) => {
+                    const stageKey = step.attack_stage || 'NORMAL_ACTIVITY';
+                    const stage = STAGE_STYLES[stageKey] || STAGE_STYLES.NORMAL_ACTIVITY;
+                    const StageIcon = stage.Icon;
+                    const bytes = step.evidence?.bytes_transferred || 0;
+
+                    return (
+                      <div key={step.event_id || idx} className="relative">
+                        <span
+                          className={`absolute -left-[19px] top-4 w-3 h-3 rounded-full border-2 ${stage.dotClass}`}
+                          aria-hidden="true"
+                        ></span>
+                        <div className={`border rounded-lg p-3.5 ${stage.cardClass}`}>
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-bold uppercase ${stage.badgeClass}`}>
+                                <StageIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>{stage.label}</span>
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-panel border border-socBorder text-slate-200 text-[11px] font-bold">
+                                {step.source} // {step.event_name}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-300" title={formatRelativeTime(step.timestamp)}>
+                              {formatTimestamp(step.timestamp)}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-200 font-sans leading-relaxed mb-2">
+                            {step.correlation_reason}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+                            <span>Event: <strong className="text-slate-100">{step.event_id}</strong></span>
+                            {step.ip_address && (
+                              <span>IP: <strong className="text-slate-100">{step.ip_address}</strong></span>
+                            )}
+                            {step.model_id && (
+                              <span>Model: <strong className="text-cyan-300">{step.model_id}</strong></span>
+                            )}
+                            {bytes > 0 && (
+                              <span className="text-amber-300 font-semibold">
+                                Transfer: {formatBytes(bytes)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-8 text-center text-slate-300 bg-panel border border-socBorder rounded-lg">
+                  No correlated timeline events found for this identity.
                 </div>
               )}
             </div>

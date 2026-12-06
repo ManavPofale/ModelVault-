@@ -1,10 +1,17 @@
 from app.core.database import get_db
 from app.correlation.engine import CrossSourceCorrelationEngine
-from app.schemas.investigation import InvestigationTimelineResponse
+from app.schemas.investigation import IdentityTimelineResponse, InvestigationTimelineResponse
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+
+
+@router.get("/identity/{user_id}/timeline", response_model=IdentityTimelineResponse, tags=["Investigations & Correlation"])
+async def get_identity_timeline(user_id: str, db: AsyncSession = Depends(get_db)):
+    """Read-only chronological attack-chain timeline for an identity (compromise -> access -> exfiltration)."""
+    engine = CrossSourceCorrelationEngine(db)
+    return await engine.get_identity_timeline(user_id)
 
 
 @router.get("/model/{model_id}", response_model=InvestigationTimelineResponse, tags=["Investigations & Correlation"])

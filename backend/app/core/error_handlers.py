@@ -1,6 +1,7 @@
 from app.core.exceptions import ModelVaultError
 from app.core.logging import logger
 from fastapi import HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -31,14 +32,15 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    logger.warning(f"Validation error on {request.method} {request.url.path}: {exc.errors()}")
+    serialized_errors = jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+    logger.warning(f"Validation error on {request.method} {request.url.path}: {serialized_errors}")
     return JSONResponse(
         status_code=422,
         content={
             "error": {
                 "code": "VALIDATION_ERROR",
                 "message": "Invalid request parameters",
-                "details": exc.errors()
+                "details": serialized_errors
             }
         }
     )

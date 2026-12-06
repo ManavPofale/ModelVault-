@@ -140,6 +140,7 @@ function normalizeSuspiciousEvent(item) {
     reason: item.reason || (normalizedSeverity === 'LOW' ? 'Low-risk anomaly' : 'No details recorded.'),
     evidence: formattedEvidence,
     reviewed: isReviewed,
+    assigned_to: item.assigned_to || null,
   };
 }
 
@@ -261,6 +262,10 @@ export const api = {
     if (filters.user_id && filters.user_id !== 'ALL') params.append('user_id', filters.user_id);
     if (filters.model_id && filters.model_id !== 'ALL') params.append('model_id', filters.model_id);
     if (filters.severity && filters.severity !== 'ALL') params.append('severity', filters.severity);
+    if (filters.reviewed === 'REVIEWED') params.append('reviewed', 'true');
+    if (filters.reviewed === 'UNREVIEWED') params.append('reviewed', 'false');
+    if (filters.sort_by) params.append('sort_by', filters.sort_by);
+    if (filters.sort_order) params.append('sort_order', filters.sort_order);
     if (filters.start_time) params.append('start_time', filters.start_time);
     if (filters.end_time) params.append('end_time', filters.end_time);
     if (filters.limit) params.append('limit', filters.limit);
@@ -518,21 +523,62 @@ export const api = {
   },
 
   /**
-   * PATCH /suspicious-events/{id}/review
-   * Persists analyst triage review state in backend database.
+   * GET /investigations/identity/{userId}/timeline
+   * Read-only chronological attack-chain timeline for an identity.
    */
-  async reviewFlaggedModel(incidentId, reviewed = true) {
-    localReviewedState[incidentId] = reviewed;
+  async getIdentityTimeline(userId) {
+    if (!userId || userId === 'usr-unknown') {
+      return {
+        user_id: userId || 'usr-unknown',
+        username: userId || 'unknown',
+        total_events_count: 0,
+        compromise_events_count: 0,
+        model_access_events_count: 0,
+        exfiltration_events_count: 0,
+        timeline: [],
+      };
+    }
     try {
-      const updated = await request(`/suspicious-events/${incidentId}/review`, {
+      return await request(`/investigations/identity/${encodeURIComponent(userId)}/timeline`);
+    } catch (err) {
+      if (!USE_MOCK_FALLBACK) throw err;
+      return {
+        user_id: userId,
+        username: userId,
+        total_events_count: 0,
+        compromise_events_count: 0,
+        model_access_events_count: 0,
+        exfiltration_events_count: 0,
+        timeline: [],
+      };
+    }
+  },
+
+  /**
+   * PATCH /suspicious-events/{id}/triage
+   * Persists analyst triage review state and/or assignment in backend database.
+   */
+  async triageIncident(incidentId, payload) {
+    if (payload.reviewed !== undefined) {
+      localReviewedState[incidentId] = payload.reviewed;
+    }
+    try {
+      const updated = await request(`/suspicious-events/${incidentId}/triage`, {
         method: 'PATCH',
-        body: JSON.stringify({ reviewed }),
+        body: JSON.stringify(payload),
       });
       return normalizeSuspiciousEvent(updated);
     } catch (err) {
       if (!USE_MOCK_FALLBACK) throw err;
-      return { event_id: incidentId, model_id: incidentId, reviewed, status: 'success' };
+      return { event_id: incidentId, model_id: incidentId, ...payload, status: 'success' };
     }
+  },
+
+  /**
+   * PATCH /suspicious-events/{id}/triage (reviewed toggle convenience wrapper)
+   */
+  async reviewFlaggedModel(incidentId, reviewed = true) {
+    return this.triageIncident(incidentId, { reviewed });
   },
 
   /**

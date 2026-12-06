@@ -17,7 +17,7 @@ from app.models import (
     ReconciliationResult,
     User,
 )
-from app.schemas.investigation import InvestigationTimelineResponse, TimelineEvent
+from app.schemas.investigation import IdentityTimelineResponse, InvestigationTimelineResponse, TimelineEvent
 
 
 class CrossSourceCorrelationEngine:
@@ -82,13 +82,14 @@ class CrossSourceCorrelationEngine:
             summary=f"Reconstructed incident timeline for ML Model '{model_obj.name}' ({model_id}) across {len(timeline)} correlated events."
         )
 
-    async def correlate_by_user(self, user_id: str) -> InvestigationTimelineResponse:
-        logger.info(f"Running Cross-Source Correlation for User ID: {user_id}")
-
-        user_res = await self.db.execute(select(User).where(User.user_id == user_id))
+    async def _collect_user_timeline(self, identifier: str) -> tuple[User | None, str, list[TimelineEvent]]:
+        user_res = await self.db.execute(
+            select(User).where((User.user_id == identifier) | (User.username == identifier))
+        )
         user_obj = user_res.scalars().first()
 
-        username = user_obj.username if user_obj else user_id
+        resolved_user_id = user_obj.user_id if user_obj else identifier
+        username = user_obj.username if user_obj else identifier
 
         all_events = await self._fetch_all_events()
         anomaly_map = await self._fetch_anomaly_map()
@@ -99,7 +100,7 @@ class CrossSourceCorrelationEngine:
         user_ips: set[str] = set()
 
         for evt in all_events:
-            if evt.user_id == user_id or (evt.user_name and username in evt.user_name):
+            if evt.user_id == resolved_user_id or (evt.user_name and username in evt.user_name):
                 correlated.add(evt)
                 if evt.ip_address:
                     user_ips.add(evt.ip_address)
@@ -112,15 +113,42 @@ class CrossSourceCorrelationEngine:
             events=list(correlated),
             anomaly_map=anomaly_map,
             reconcile_map=reconcile_map,
-            primary_target=f"user:{user_id}",
+            primary_target=f"user:{resolved_user_id}",
             exfiltration_map=exfiltration_map
         )
+        return user_obj, username, timeline
+
+    async def get_identity_timeline(self, user_id: str) -> IdentityTimelineResponse:
+        """Read-only chronological attack-chain timeline for an identity using correlation engine data."""
+        logger.info(f"Building read-only Identity Timeline for: {user_id}")
+        user_obj, username, timeline = await self._collect_user_timeline(user_id)
+        resolved_id = user_obj.user_id if user_obj else user_id
+
+        compromise_count = sum(1 for t in timeline if t.attack_stage == "IDENTITY_COMPROMISE")
+        model_access_count = sum(1 for t in timeline if t.attack_stage == "MODEL_ACCESS")
+        exfil_count = sum(1 for t in timeline if t.attack_stage == "EXFILTRATION_ATTEMPT")
+
+        return IdentityTimelineResponse(
+            user_id=resolved_id,
+            username=username,
+            role=user_obj.role if user_obj else None,
+            total_events_count=len(timeline),
+            compromise_events_count=compromise_count,
+            model_access_events_count=model_access_count,
+            exfiltration_events_count=exfil_count,
+            timeline=timeline,
+        )
+
+    async def correlate_by_user(self, user_id: str) -> InvestigationTimelineResponse:
+        logger.info(f"Running Cross-Source Correlation for User ID: {user_id}")
+        user_obj, username, timeline = await self._collect_user_timeline(user_id)
+        resolved_id = user_obj.user_id if user_obj else user_id
 
         return await self._persist_and_respond(
             target_type="USER",
-            target_id=user_id,
+            target_id=resolved_id,
             timeline=timeline,
-            summary=f"Reconstructed incident timeline for User '{username}' ({user_id}) across {len(timeline)} correlated multi-source events."
+            summary=f"Reconstructed incident timeline for User '{username}' ({resolved_id}) across {len(timeline)} correlated multi-source events."
         )
 
     async def correlate_by_event(self, event_id: str) -> InvestigationTimelineResponse:
@@ -243,11 +271,26 @@ class CrossSourceCorrelationEngine:
                 reconciled_offset_seconds=offset,
                 exfiltration_suspected=is_exfil,
                 exfiltration_confidence=exfil_conf,
-                correlation_reason=reason_str
+                correlation_reason=reason_str,
+                attack_stage=self._classify_attack_stage(evt, is_exfil=is_exfil, is_anom=is_anom),
             )
             timeline.append(tl_entry)
 
         return timeline
+
+    @staticmethod
+    def _classify_attack_stage(evt: NormalizedEvent, is_exfil: bool, is_anom: bool) -> str:
+        src = str(evt.source).upper()
+        name = str(evt.event_name or "")
+        if is_exfil:
+            return "EXFILTRATION_ATTEMPT"
+        if src == "IAM" and (name in {"CreateAccessKey", "AssumeRole", "AttachUserPolicy", "PutUserPolicy"} or is_anom):
+            return "IDENTITY_COMPROMISE"
+        if src == "MODEL" or (src == "S3" and evt.model_id):
+            return "MODEL_ACCESS"
+        if src == "EC2" and (name == "RunInstances" or is_anom):
+            return "COMPUTE_PIVOT"
+        return "NORMAL_ACTIVITY"
 
     async def _persist_and_respond(
         self,

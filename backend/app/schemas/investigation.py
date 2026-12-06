@@ -20,6 +20,7 @@ class TimelineEvent(BaseModel):
     exfiltration_suspected: bool = False
     exfiltration_confidence: float = 0.0
     correlation_reason: str
+    attack_stage: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -37,3 +38,14 @@ class InvestigationTimelineResponse(BaseModel):
     created_at: datetime.datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class IdentityTimelineResponse(BaseModel):
+    user_id: str
+    username: str
+    role: str | None = None
+    total_events_count: int
+    compromise_events_count: int
+    model_access_events_count: int
+    exfiltration_events_count: int
+    timeline: list[TimelineEvent] = Field(default_factory=list)

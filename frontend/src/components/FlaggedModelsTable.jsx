@@ -1,5 +1,18 @@
 import React from 'react';
-import { ShieldAlert, CheckCircle2, AlertCircle, ChevronRight, User, Terminal, Info } from 'lucide-react';
+import {
+  ShieldAlert,
+  CheckCircle2,
+  AlertCircle,
+  ChevronRight,
+  User,
+  UserCheck,
+  UserPlus,
+  Terminal,
+  Info,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+} from 'lucide-react';
 import {
   getSeverityDetails,
   formatRelativeTime,
@@ -11,10 +24,33 @@ import { SeverityBadge, SourceTypeBadge } from './SeverityBadge';
 
 export default function FlaggedModelsTable({
   models,
+  totalCount,
   onSelectModel,
   onToggleReviewed,
+  onAssignToMe,
+  currentOperator = 'soc-analyst',
   selectedModelId,
+  sortField,
+  sortDirection,
+  onSort,
+  hasMore = false,
+  onLoadMore,
 }) {
+  const renderSortIcon = (field) => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />;
+    }
+    return sortDirection === 'asc' ? (
+      <ArrowUp className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+    );
+  };
+
+  const getAriaSort = (field) => {
+    if (sortField !== field) return 'none';
+    return sortDirection === 'asc' ? 'ascending' : 'descending';
+  };
   if (!models || models.length === 0) {
     return (
       <div className="bg-panel border border-socBorder rounded-lg p-12 text-center">
@@ -51,12 +87,27 @@ export default function FlaggedModelsTable({
             <tr className="border-b border-socBorder bg-void/50 text-[11px] font-mono uppercase tracking-wider text-slate-300">
               <th className="py-3 px-4 font-semibold">Model / Source</th>
               <th className="py-3 px-4 font-semibold">Owner / Identity</th>
-              <th className="py-3 px-4 font-semibold">Severity</th>
-              <th className="py-3 px-4 font-semibold">
-                <span className="inline-flex items-center gap-1" title={ANOMALY_SCORE_TOOLTIP}>
+              <th className="py-3 px-4 font-semibold" aria-sort={getAriaSort('severity')}>
+                <button
+                  type="button"
+                  onClick={() => onSort?.('severity')}
+                  className="inline-flex items-center gap-1 hover:text-cyan-300 transition-colors uppercase"
+                  title="Sort by severity rank (CRITICAL > HIGH > MEDIUM > LOW)"
+                >
+                  <span>Severity</span>
+                  {renderSortIcon('severity')}
+                </button>
+              </th>
+              <th className="py-3 px-4 font-semibold" aria-sort={getAriaSort('anomaly_score')}>
+                <button
+                  type="button"
+                  onClick={() => onSort?.('anomaly_score')}
+                  className="inline-flex items-center gap-1 hover:text-cyan-300 transition-colors uppercase"
+                  title={`${ANOMALY_SCORE_TOOLTIP} Click to sort.`}
+                >
                   <span>Anomaly Score</span>
-                  <Info className="w-3 h-3 text-slate-400" />
-                </span>
+                  {renderSortIcon('anomaly_score')}
+                </button>
               </th>
               <th className="py-3 px-4 font-semibold">
                 <span className="inline-flex items-center gap-1" title={RISK_SCORE_TOOLTIP}>
@@ -65,8 +116,18 @@ export default function FlaggedModelsTable({
                 </span>
               </th>
               <th className="py-3 px-4 font-semibold hidden md:table-cell">Primary Reason</th>
-              <th className="py-3 px-4 font-semibold">Timestamp (UTC)</th>
-              <th className="py-3 px-4 font-semibold text-center">Triage Status</th>
+              <th className="py-3 px-4 font-semibold" aria-sort={getAriaSort('timestamp')}>
+                <button
+                  type="button"
+                  onClick={() => onSort?.('timestamp')}
+                  className="inline-flex items-center gap-1 hover:text-cyan-300 transition-colors uppercase"
+                  title="Sort by incident timestamp"
+                >
+                  <span>Last Flagged</span>
+                  {renderSortIcon('timestamp')}
+                </button>
+              </th>
+              <th className="py-3 px-4 font-semibold text-center">Triage &amp; Assignment</th>
               <th className="py-3 px-4 font-semibold text-right">Forensics</th>
             </tr>
           </thead>
@@ -149,33 +210,64 @@ export default function FlaggedModelsTable({
                     <div className="text-[11px] text-slate-300 mt-0.5">{formatRelativeTime(item.flagged_at)}</div>
                   </td>
 
-                  {/* 6. Reviewed Status Toggle */}
+                  {/* 8. Triage Review & Assign Actions */}
                   <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => onToggleReviewed(rowKey)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium transition-all ${
-                        item.reviewed
-                          ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-900/60'
-                          : 'bg-red-950/60 text-red-400 border border-red-500/40 hover:bg-red-900/60 animate-pulse-slow'
-                      }`}
-                      title="Click to toggle triage status"
-                    >
-                      {item.reviewed ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Reviewed</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShieldAlert className="w-3 h-3 text-red-400" />
-                          <span>Unreviewed</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleReviewed(rowKey)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium transition-all ${
+                          item.reviewed
+                            ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'
+                            : 'bg-red-950/60 text-red-300 border border-red-500/40 hover:bg-red-900/60'
+                        }`}
+                        title={item.reviewed ? 'Mark as unreviewed' : 'Mark reviewed'}
+                      >
+                        {item.reviewed ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Reviewed</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldAlert className="w-3 h-3 text-red-400" />
+                            <span>Mark reviewed</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onAssignToMe?.(rowKey)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono transition-all border ${
+                          item.assigned_to
+                            ? 'bg-cyan-950/50 text-cyan-300 border-cyan-500/40 hover:bg-cyan-900/50'
+                            : 'bg-surface text-slate-300 border-socBorder hover:border-cyan-500/40 hover:text-cyan-300'
+                        }`}
+                        title={
+                          item.assigned_to === currentOperator
+                            ? `Assigned to ${item.assigned_to} (click to unassign)`
+                            : item.assigned_to
+                              ? `Assigned to ${item.assigned_to} (click to reassign to ${currentOperator})`
+                              : `Assign incident to ${currentOperator}`
+                        }
+                      >
+                        {item.assigned_to ? (
+                          <>
+                            <UserCheck className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[120px]">{item.assigned_to}</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3 h-3 shrink-0" />
+                            <span>Assign to me</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </td>
 
-                  {/* 7. Action / Forensics button */}
+                  {/* 9. Action / Forensics button */}
                   <td className="py-3.5 px-4 text-right">
                     <button
                       type="button"
@@ -183,7 +275,7 @@ export default function FlaggedModelsTable({
                         e.stopPropagation();
                         onSelectModel(item);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface hover:bg-surfaceHover border border-socBorder text-slate-300 hover:text-cyan-300 text-xs transition-all"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface hover:bg-surfaceHover border border-socBorder text-slate-200 hover:text-cyan-300 text-xs transition-all"
                     >
                       <span>Evidence</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -195,6 +287,24 @@ export default function FlaggedModelsTable({
           </tbody>
         </table>
       </div>
+
+      {/* Pagination / Load More Footer when list exceeds page slice */}
+      {(hasMore || (totalCount ?? models.length) > 25) && (
+        <div className="px-5 py-3 border-t border-socBorder bg-surface/60 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-300">
+          <span>
+            Displaying {models.length} of {totalCount ?? models.length} incidents
+          </span>
+          {hasMore && onLoadMore && (
+            <button
+              type="button"
+              onClick={onLoadMore}
+              className="px-3.5 py-1.5 rounded bg-panel hover:bg-surfaceHover border border-socBorder hover:border-cyan-500/50 text-cyan-300 font-semibold transition-all"
+            >
+              Load 25 more
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

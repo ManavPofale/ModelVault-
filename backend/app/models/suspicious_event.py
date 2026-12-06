@@ -25,6 +25,7 @@ class SuspiciousEvent(Base):
     related_events: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     investigation_timeline: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    assigned_to: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     detected_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         default=datetime.datetime.now(datetime.timezone.utc)

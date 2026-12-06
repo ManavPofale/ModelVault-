@@ -81,3 +81,28 @@ async def test_investigation_api_endpoints(client: AsyncClient, db_session: Asyn
     evt_data = evt_resp.json()
     assert evt_data["target_id"] == "s3-evt-302"
     assert len(evt_data["timeline"]) >= 1
+
+    # GET /api/v1/investigations/identity/{user_id}/timeline (read-only)
+    from app.models import InvestigationIncident
+    from sqlalchemy.future import select
+    before_count = len((await db_session.execute(select(InvestigationIncident))).scalars().all())
+
+    id_resp = await client.get("/api/v1/investigations/identity/usr-003/timeline")
+    assert id_resp.status_code == 200
+    id_data = id_resp.json()
+    assert id_data["user_id"] == "usr-003"
+    assert id_data["username"] == "charlie.compromised"
+    assert id_data["total_events_count"] == 5
+    assert id_data["compromise_events_count"] >= 1
+    assert id_data["model_access_events_count"] >= 1
+    assert id_data["exfiltration_events_count"] >= 1
+    stages = [step["attack_stage"] for step in id_data["timeline"]]
+    assert "IDENTITY_COMPROMISE" in stages
+    assert "MODEL_ACCESS" in stages
+    assert "EXFILTRATION_ATTEMPT" in stages
+    timestamps = [step["timestamp"] for step in id_data["timeline"]]
+    assert timestamps == sorted(timestamps)
+
+    # Confirm identity timeline endpoint is strictly read-only
+    after_count = len((await db_session.execute(select(InvestigationIncident))).scalars().all())
+    assert after_count == before_count

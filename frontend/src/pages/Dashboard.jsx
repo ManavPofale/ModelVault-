@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import TopBar from '../components/TopBar';
 import StatsStrip from '../components/StatsStrip';
@@ -13,11 +13,16 @@ import { useToast } from '../context/ToastContext';
 import { formatTimestamp } from '../utils/formatters';
 import { AlertCircle, RefreshCw, Calendar } from 'lucide-react';
 
+const SEVERITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+const PAGE_SIZE = 25;
+
 export default function Dashboard() {
   const queryClient = useQueryClient();
   const { addToast } = useToast();
 
   const [selectedModelForDrawer, setSelectedModelForDrawer] = useState(null);
+  const currentOperator =
+    (typeof window !== 'undefined' && window.localStorage.getItem('modelvault_operator')) || 'soc-analyst';
 
   // Raw Filter States
   const [selectedUser, setSelectedUser] = useState('ALL');
@@ -27,6 +32,11 @@ export default function Dashboard() {
   const [customEndDate, setCustomEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [reviewedFilter, setReviewedFilter] = useState('ALL');
+
+  // Sort & Pagination States
+  const [sortField, setSortField] = useState('severity');
+  const [sortDirection, setSortDirection] = useState('desc');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   // Debounced filters (300ms)
   const debouncedSearch = useDebounce(searchQuery, 300);
@@ -255,31 +265,68 @@ export default function Dashboard() {
   ]);
 
   const matchesIncident = (item, targetId) =>
-    item && (item.id === targetId || item.event_id === targetId || item.model_id === targetId);
+    Boolean(item) && (item.event_id === targetId || item.id === targetId);
 
-  // Optimistic Reviewed Status Mutation
-  const reviewMutation = useMutation({
-    mutationFn: ({ modelId, newReviewed }) => api.reviewFlaggedModel(modelId, newReviewed),
-    onMutate: async ({ modelId, newReviewed }) => {
+  // Reset pagination slice when active filters change
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [selectedUser, selectedModel, reviewedFilter, timeRange, debouncedSearch, debouncedStartDate, debouncedEndDate]);
+
+  // Rank-aware sorting for Severity, Anomaly Score, and Last Flagged Timestamp
+  const sortedModels = useMemo(() => {
+    const copy = [...filteredModels];
+    const dir = sortDirection === 'asc' ? 1 : -1;
+
+    copy.sort((a, b) => {
+      if (sortField === 'severity') {
+        const rankA = SEVERITY_RANK[String(a.severity || 'LOW').toUpperCase()] || 0;
+        const rankB = SEVERITY_RANK[String(b.severity || 'LOW').toUpperCase()] || 0;
+        if (rankA !== rankB) return (rankA - rankB) * dir;
+        return ((a.risk_score || 0) - (b.risk_score || 0)) * dir;
+      }
+      if (sortField === 'anomaly_score') {
+        return ((a.anomaly_score || 0) - (b.anomaly_score || 0)) * dir;
+      }
+      if (sortField === 'timestamp') {
+        const timeA = new Date(a.flagged_at || 0).getTime() || 0;
+        const timeB = new Date(b.flagged_at || 0).getTime() || 0;
+        return (timeA - timeB) * dir;
+      }
+      return 0;
+    });
+
+    return copy;
+  }, [filteredModels, sortField, sortDirection]);
+
+  const visibleModels = useMemo(
+    () => sortedModels.slice(0, visibleLimit),
+    [sortedModels, visibleLimit]
+  );
+
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortField(field);
+      setSortDirection('desc');
+    }
+  };
+
+  // Unified Optimistic Triage Mutation (Mark Reviewed + Assign to Me)
+  const triageMutation = useMutation({
+    mutationFn: ({ incidentId, payload }) => api.triageIncident(incidentId, payload),
+    onMutate: async ({ incidentId, payload }) => {
       await queryClient.cancelQueries({ queryKey: ['dashboard'] });
 
       const previousFlagged = queryClient.getQueryData(flaggedModelsQueryKey);
       const previousTop = queryClient.getQueryData(['dashboard', 'top-suspicious']);
       const previousStats = queryClient.getQueryData(['dashboard', 'stats']);
 
-      queryClient.setQueryData(flaggedModelsQueryKey, (old) => {
-        if (!old) return [];
-        return old.map((m) => (matchesIncident(m, modelId) ? { ...m, reviewed: newReviewed } : m));
-      });
+      const applyPatch = (m) => (matchesIncident(m, incidentId) ? { ...m, ...payload } : m);
 
-      queryClient.setQueryData(['dashboard', 'top-suspicious'], (old) => {
-        if (!old) return [];
-        return old.map((m) => (matchesIncident(m, modelId) ? { ...m, reviewed: newReviewed } : m));
-      });
-
-      setSelectedModelForDrawer((prev) =>
-        matchesIncident(prev, modelId) ? { ...prev, reviewed: newReviewed } : prev
-      );
+      queryClient.setQueryData(flaggedModelsQueryKey, (old) => (old ? old.map(applyPatch) : []));
+      queryClient.setQueryData(['dashboard', 'top-suspicious'], (old) => (old ? old.map(applyPatch) : []));
+      setSelectedModelForDrawer((prev) => (prev ? applyPatch(prev) : prev));
 
       return { previousFlagged, previousTop, previousStats };
     },
@@ -294,32 +341,48 @@ export default function Dashboard() {
         queryClient.setQueryData(['dashboard', 'stats'], context.previousStats);
       }
 
-      setSelectedModelForDrawer((prev) =>
-        matchesIncident(prev, variables.modelId) ? { ...prev, reviewed: !variables.newReviewed } : prev
-      );
-
       addToast({
         title: 'Triage Update Failed',
-        message: `Could not sync triage status for incident ${variables.modelId}. Reverting changes. (${err.message})`,
+        message: `Could not sync triage update for incident ${variables.incidentId}. Reverting changes. (${err.message})`,
         type: 'error',
       });
     },
     onSuccess: (data, variables) => {
-      addToast({
-        title: variables.newReviewed ? 'Incident Marked Reviewed' : 'Incident Re-Opened',
-        message: `Triage record for incident ${variables.modelId} updated in audit log.`,
-        type: 'success',
-      });
+      const { payload, incidentId } = variables;
+      if (payload.reviewed !== undefined) {
+        addToast({
+          title: payload.reviewed ? 'Incident Marked Reviewed' : 'Incident Re-Opened',
+          message: `Triage record for incident ${incidentId} updated in audit log.`,
+          type: 'success',
+        });
+      } else if ('assigned_to' in payload) {
+        addToast({
+          title: payload.assigned_to ? 'Incident Assigned' : 'Assignment Cleared',
+          message: payload.assigned_to
+            ? `Incident ${incidentId} assigned to ${payload.assigned_to}.`
+            : `Removed assignment on incident ${incidentId}.`,
+          type: 'success',
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
+  const findIncident = (incidentId) =>
+    enrichedFlaggedModels.find((m) => matchesIncident(m, incidentId)) ||
+    enrichedTopSuspicious.find((m) => matchesIncident(m, incidentId)) ||
+    (matchesIncident(selectedModelForDrawer, incidentId) ? selectedModelForDrawer : null);
+
   const handleToggleReviewed = (incidentId) => {
-    const target = enrichedFlaggedModels.find((m) => matchesIncident(m, incidentId)) ||
-      enrichedTopSuspicious.find((m) => matchesIncident(m, incidentId)) ||
-      selectedModelForDrawer;
+    const target = findIncident(incidentId);
     const currentReviewed = target?.reviewed || false;
-    reviewMutation.mutate({ modelId: incidentId, newReviewed: !currentReviewed });
+    triageMutation.mutate({ incidentId, payload: { reviewed: !currentReviewed } });
+  };
+
+  const handleAssignToMe = (incidentId) => {
+    const target = findIncident(incidentId);
+    const nextAssignee = target?.assigned_to === currentOperator ? null : currentOperator;
+    triageMutation.mutate({ incidentId, payload: { assigned_to: nextAssignee } });
   };
 
   const isRefreshing = isStatsRefetching || isTopRefetching || isFlaggedRefetching;
@@ -384,7 +447,7 @@ export default function Dashboard() {
                 </span>
               )}
               <span>
-                Showing {filteredModels.length} of {enrichedFlaggedModels.length} incidents
+                Showing {visibleModels.length} of {sortedModels.length} incidents
               </span>
             </div>
           </div>
@@ -431,10 +494,18 @@ export default function Dashboard() {
             </div>
           ) : (
             <FlaggedModelsTable
-              models={filteredModels}
+              models={visibleModels}
+              totalCount={sortedModels.length}
               onSelectModel={setSelectedModelForDrawer}
               onToggleReviewed={handleToggleReviewed}
+              onAssignToMe={handleAssignToMe}
+              currentOperator={currentOperator}
               selectedModelId={selectedModelForDrawer?.id || selectedModelForDrawer?.event_id || selectedModelForDrawer?.model_id}
+              sortField={sortField}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              hasMore={visibleLimit < sortedModels.length}
+              onLoadMore={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
             />
           )}
         </section>
@@ -445,6 +516,8 @@ export default function Dashboard() {
         model={selectedModelForDrawer}
         onClose={() => setSelectedModelForDrawer(null)}
         onToggleReviewed={handleToggleReviewed}
+        onAssignToMe={handleAssignToMe}
+        currentOperator={currentOperator}
       />
 
       {/* Security Footer */}

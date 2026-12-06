@@ -192,6 +192,7 @@ class AnalysisPipeline:
 
             if not existing:
                 is_reviewed = False
+                assigned_operator = None
                 se_obj = SuspiciousEvent(
                     event_id=evt.event_id,
                     user_id=evt.user_id,
@@ -204,6 +205,7 @@ class AnalysisPipeline:
                     exfiltration_confidence=exfil_resp.confidence,
                     production_usage_detected=prod_usage,
                     reviewed=False,
+                    assigned_to=None,
                     reason=summary_reason,
                     evidence=combined_evidence,
                     related_events=exfil_resp.related_events,
@@ -212,6 +214,7 @@ class AnalysisPipeline:
                 self.db.add(se_obj)
             else:
                 is_reviewed = bool(existing.reviewed)
+                assigned_operator = existing.assigned_to
                 existing.risk_score = risk_score
                 existing.severity = severity
                 existing.anomaly_score = anom_score
@@ -248,6 +251,7 @@ class AnalysisPipeline:
                     exfiltration_confidence=exfil_resp.confidence,
                     production_usage_detected=prod_usage,
                     reviewed=is_reviewed,
+                    assigned_to=assigned_operator,
                     reason=summary_reason,
                     evidence=combined_evidence,
                     related_events=exfil_resp.related_events,

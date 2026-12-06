@@ -36,6 +36,42 @@ async def test_frontend_api_contract_endpoints(client: AsyncClient, db_session: 
     assert reviewed_list[0]["event_id"] == "s3-evt-302"
     assert reviewed_list[0]["source"] == "S3"
 
+    # Verify PATCH /api/v1/suspicious-events/{id}/triage (assign_to + reviewed + validation)
+    triage_resp = await client.patch(
+        "/api/v1/suspicious-events/mdl-evt-402/triage",
+        json={"reviewed": True, "assigned_to": "  alice.security  "}
+    )
+    assert triage_resp.status_code == 200
+    assert triage_resp.json()["reviewed"] is True
+    assert triage_resp.json()["assigned_to"] == "alice.security"
+    assert (await client.get("/api/v1/dashboard/summary")).json()["unreviewed_incidents"] == 7
+
+    # Unassign & revert reviewed
+    clear_resp = await client.patch(
+        "/api/v1/suspicious-events/mdl-evt-402/triage",
+        json={"reviewed": False, "assigned_to": None}
+    )
+    assert clear_resp.status_code == 200
+    assert clear_resp.json()["reviewed"] is False
+    assert clear_resp.json()["assigned_to"] is None
+    assert (await client.get("/api/v1/dashboard/summary")).json()["unreviewed_incidents"] == 8
+
+    # Empty or whitespace-only triage update fails validation (422)
+    bad_triage = await client.patch("/api/v1/suspicious-events/mdl-evt-402/triage", json={})
+    assert bad_triage.status_code == 422
+    blank_assign = await client.patch("/api/v1/suspicious-events/mdl-evt-402/triage", json={"assigned_to": "   "})
+    assert blank_assign.status_code == 422
+
+    # Verify rank-based severity sorting (CRITICAL > HIGH > MEDIUM > LOW, not alphabetical)
+    rank_map = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
+    sev_desc = (await client.get("/api/v1/suspicious-events?sort_by=severity&sort_order=desc")).json()
+    ranks_desc = [rank_map[item["severity"]] for item in sev_desc]
+    assert ranks_desc == sorted(ranks_desc, reverse=True)
+
+    sev_asc = (await client.get("/api/v1/suspicious-events?sort_by=severity&sort_order=asc")).json()
+    ranks_asc = [rank_map[item["severity"]] for item in sev_asc]
+    assert ranks_asc == sorted(ranks_asc)
+
     # 3. GET /api/v1/dashboard/top-suspicious
     top_dash_resp = await client.get("/api/v1/dashboard/top-suspicious")
     assert top_dash_resp.status_code == 200

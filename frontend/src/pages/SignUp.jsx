@@ -99,6 +99,10 @@ export default function SignUp() {
         is_active: true,
       });
 
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('modelvault_operator', cleanUsername);
+      }
+
       queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 
