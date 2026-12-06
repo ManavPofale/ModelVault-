@@ -26,24 +26,45 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# PyTest & Cache
+# PyTest, Ruff & Cache
 .pytest_cache/
+.ruff_cache/
 .cache
 .coverage
 htmlcov/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!frontend/.env.production
 
 # Databases & Artifacts
 *.db
 *.sqlite3
 *.log
 
-# Node & Frontend
+# Node & Frontend build outputs
 node_modules/
 frontend/node_modules/
+frontend/dist/
+frontend/build/
 .venv
 venv/
 ENV/
 env/
+
+# Terraform state & variable files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
 
 # IDE & OS files
 .DS_Store
