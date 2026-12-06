@@ -22,6 +22,8 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
   const [copiedId, setCopiedId] = useState(null);
   const [activeTab, setActiveTab] = useState('events'); // 'events' | 'raw_json'
 
+  const incidentKey = model?.event_id || model?.id || model?.model_id;
+
   // On-demand evidence fetching via React Query
   const {
     data: evidenceList = [],
@@ -30,9 +32,9 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['evidence', model?.model_id],
-    queryFn: () => api.getModelEvidence(model.model_id),
-    enabled: !!model?.model_id,
+    queryKey: ['evidence', incidentKey],
+    queryFn: () => api.getModelEvidence(model),
+    enabled: !!incidentKey,
     staleTime: 60000,
   });
 
@@ -85,13 +87,13 @@ export default function EvidenceDrawer({ model, onClose, onToggleReviewed }) {
               <span>{model.model_name}</span>
             </h2>
             <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-              MODEL_ID: {model.model_id}
+              {model.has_model === false ? `EVENT_ID: ${model.event_id}` : `MODEL_ID: ${model.model_id}${model.event_id && model.event_id !== model.model_id ? ` • EVENT_ID: ${model.event_id}` : ''}`}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => onToggleReviewed(model.model_id)}
+              onClick={() => onToggleReviewed(incidentKey)}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold flex items-center gap-1.5 transition-all ${
                 model.reviewed
                   ? 'bg-emerald-950/70 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-900/60'

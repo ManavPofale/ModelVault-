@@ -18,6 +18,7 @@ from app.models import (
     MLModel,
     NormalizedEvent,
     SuspiciousEvent,
+    User,
 )
 from app.reconciliation.engine import ReconciliationEngine
 from app.schemas.suspicious_event import (
@@ -56,10 +57,69 @@ class AnalysisPipeline:
         events = list(events_res.scalars().all())
 
         models_res = await self.db.execute(select(MLModel))
-        models_dict = {m.model_id: m for m in models_res.scalars().all()}
+        models_list = list(models_res.scalars().all())
+        models_dict = {m.model_id: m for m in models_list}
+
+        users_res = await self.db.execute(select(User))
+        users_list = list(users_res.scalars().all())
 
         anom_res = await self.db.execute(select(AnomalyResult))
         anom_dict = {a.event_id: a for a in anom_res.scalars().all()}
+
+        # Persist Isolation Forest anomaly scores for every normalized event
+        if events:
+            events_data = [
+                {
+                    "event_id": e.event_id,
+                    "source": e.source,
+                    "event_time_raw": e.event_time_raw,
+                    "user_id": e.user_id,
+                    "user_name": e.user_name,
+                    "ip_address": e.ip_address,
+                    "event_name": e.event_name,
+                    "model_id": e.model_id,
+                    "bytes_transferred": e.bytes_transferred,
+                    "extra": e.extra,
+                }
+                for e in events
+            ]
+            models_data = [{"model_id": m.model_id, "sensitivity_level": m.sensitivity_level} for m in models_list]
+            users_data = [{"user_id": u.user_id, "username": u.username, "role": u.role} for u in users_list]
+
+            X_scaled = pipeline.transform(events_data, models_data, users_data)
+            scores, anomalies = detector.predict_anomalies(X_scaled)
+            X_df = pipeline.extract_features(events_data, models_data, users_data)
+            model_version = artifact.get("model_version", "v1.0.0")
+
+            for idx, event_obj in enumerate(events):
+                score = float(scores[idx])
+                is_anom = bool(anomalies[idx])
+                feature_dict = X_df.iloc[idx].to_dict() if not X_df.empty else {}
+
+                existing_anom = anom_dict.get(event_obj.event_id)
+                if not existing_anom:
+                    new_anom = AnomalyResult(
+                        event_id=event_obj.event_id,
+                        user_id=event_obj.user_id,
+                        model_id=event_obj.model_id,
+                        source=event_obj.source,
+                        anomaly_score=score,
+                        is_anomaly=is_anom,
+                        feature_values=feature_dict,
+                        model_version=model_version,
+                    )
+                    self.db.add(new_anom)
+                    anom_dict[event_obj.event_id] = new_anom
+                else:
+                    existing_anom.anomaly_score = score
+                    existing_anom.is_anomaly = is_anom
+                    existing_anom.feature_values = feature_dict
+                    existing_anom.model_version = model_version
+
+                event_obj.anomaly_flag = is_anom
+                event_obj.risk_score = score
+
+            await self.db.flush()
 
         exfil_detector = ExfiltrationDetector(self.db)
         corr_engine = CrossSourceCorrelationEngine(self.db)

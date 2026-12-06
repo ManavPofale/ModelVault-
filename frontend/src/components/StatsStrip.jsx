@@ -4,6 +4,11 @@ import { Layers, ShieldAlert, Zap, AlertTriangle, CheckCircle2 } from 'lucide-re
 export default function StatsStrip({ stats }) {
   if (!stats) return null;
 
+  const totalModels = stats.total_models ?? 0;
+  const flaggedCount = stats.flagged_count ?? 0;
+  const modelsAtRisk = stats.models_at_risk !== undefined ? stats.models_at_risk : flaggedCount;
+  const fleetPct = totalModels > 0 ? Math.min(100, Math.round((modelsAtRisk / totalModels) * 100)) : 0;
+
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
       {/* 1. Total Models Monitored */}
@@ -15,7 +20,7 @@ export default function StatsStrip({ stats }) {
               <span>Total Models Monitored</span>
             </div>
             <div className="text-3xl font-bold font-mono text-slate-100 tracking-tight">
-              {stats.total_models}
+              {totalModels}
             </div>
             <div className="flex items-center gap-1.5 mt-2.5 text-xs text-slate-400">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -37,9 +42,9 @@ export default function StatsStrip({ stats }) {
               <span>Flagged Models</span>
             </div>
             <div className="text-3xl font-bold font-mono text-red-400 tracking-tight flex items-baseline gap-2">
-              {stats.flagged_count}
+              {flaggedCount}
               <span className="text-xs font-normal text-slate-400 font-sans">
-                ({Math.round((stats.flagged_count / stats.total_models) * 100)}% of fleet)
+                ({fleetPct}% of fleet)
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-2.5 text-xs text-red-400/90 font-mono">
@@ -62,7 +67,7 @@ export default function StatsStrip({ stats }) {
               <span>Active Anomalies</span>
             </div>
             <div className="text-3xl font-bold font-mono text-amber-400 tracking-tight">
-              {stats.active_anomalies}
+              {stats.active_anomalies ?? 0}
             </div>
             <div className="flex items-center gap-1.5 mt-2.5 text-xs text-amber-400/90 font-mono">
               <Zap className="w-3.5 h-3.5 animate-pulse" />

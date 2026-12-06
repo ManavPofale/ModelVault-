@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ShieldAlert,
   Lock,
@@ -41,6 +42,7 @@ function GoogleIcon() {
 
 export default function SignUp() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { addToast } = useToast();
 
   const [showPassword, setShowPassword] = useState(false);
@@ -96,6 +98,9 @@ export default function SignUp() {
         role: role || 'Threat Intelligence Lead',
         is_active: true,
       });
+
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 
       addToast({
         title: 'Operator Enrolled Successfully',

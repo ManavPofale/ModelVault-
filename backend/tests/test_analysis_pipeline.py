@@ -83,3 +83,21 @@ async def test_suspicious_events_rest_endpoints(client: AsyncClient, db_session:
     assert detail_data["weight_exfiltration_suspected"] is True
     assert len(detail_data["evidence"]) >= 3
     assert len(detail_data["investigation_timeline"]) >= 3
+
+    # 8. Verify AnomalyResult records are persisted by pipeline & EC2 correlates to usr-003
+    anom_resp = await client.get("/api/v1/anomalies")
+    assert anom_resp.status_code == 200
+    assert len(anom_resp.json()) == 9
+
+    ec2_resp = await client.get("/api/v1/events/ec2-evt-202")
+    assert ec2_resp.status_code == 200
+    assert ec2_resp.json()["user_id"] == "usr-003"
+
+    # 9. Verify duplicate username signup returns structured 409 instead of 500
+    dup_resp = await client.post("/api/v1/users", json={
+        "username": "charlie.compromised",
+        "email": "different_email@modelvault.io",
+        "role": "Analyst"
+    })
+    assert dup_resp.status_code == 409
+    assert dup_resp.json()["error"]["code"] == "DUPLICATE_USERNAME"

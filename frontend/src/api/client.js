@@ -58,7 +58,7 @@ async function request(endpoint, options = {}) {
 
     if (!response.ok) {
       const errorMessage =
-        data?.detail || data?.message || `Request failed with HTTP status ${response.status}`;
+        data?.error?.message || data?.detail || data?.message || `Request failed with HTTP status ${response.status}`;
       throw new ApiError(errorMessage, response.status, data);
     }
 
@@ -114,15 +114,17 @@ function normalizeSuspiciousEvent(item) {
 
   return {
     ...item,
-    id: item.id || item.event_id,
+    id: itemKey,
+    event_id: item.event_id || itemKey,
     model_id: item.model_id || 'mdl-unknown',
-    model_name: item.model_name || item.model_id || 'Unknown Model',
+    has_model: Boolean(item.model_id && item.model_id !== 'mdl-unknown'),
+    model_name: item.model_name || item.model_id || (item.event_id ? `Cloud Event (${item.event_id})` : 'Cloud Infra Activity'),
     owner: item.owner || item.user_id || 'usr-unknown',
     user_id: item.user_id || item.owner || 'usr-unknown',
     flagged_at: item.timestamp || item.flagged_at || new Date().toISOString(),
     timestamp: item.timestamp || item.flagged_at || new Date().toISOString(),
-    anomaly_score: item.anomaly_score !== undefined ? item.anomaly_score : (item.risk_score ? item.risk_score / 100 : 0.85),
-    risk_score: item.risk_score !== undefined ? item.risk_score : 85.0,
+    anomaly_score: item.anomaly_score !== undefined && item.anomaly_score !== null ? item.anomaly_score : (item.risk_score ? item.risk_score / 100 : 0.85),
+    risk_score: item.risk_score !== undefined && item.risk_score !== null ? item.risk_score : 85.0,
     severity: item.severity || 'CRITICAL',
     reason: item.reason || 'Suspicious access pattern detected by ModelVault engine.',
     evidence: formattedEvidence,
@@ -143,14 +145,15 @@ export const api = {
       const data = await request('/dashboard/summary');
       if (data) {
         return {
-          total_models: data.total_models,
-          total_users: data.total_users,
-          total_events: data.total_events,
-          flagged_count: data.suspicious_events || data.anomalous_events,
-          active_anomalies: data.critical_events || data.anomalous_events,
-          models_at_risk: data.models_at_risk,
-          exfiltration_events: data.exfiltration_suspected_events,
-          production_usage_events: data.production_usage_events,
+          total_models: data.total_models ?? 0,
+          total_users: data.total_users ?? 0,
+          total_events: data.total_events ?? 0,
+          flagged_count: data.models_at_risk !== undefined ? data.models_at_risk : (data.suspicious_events || data.anomalous_events || 0),
+          active_anomalies: data.anomalous_events || data.critical_events || 0,
+          suspicious_events: data.suspicious_events ?? 0,
+          models_at_risk: data.models_at_risk ?? 0,
+          exfiltration_events: data.exfiltration_suspected_events ?? 0,
+          production_usage_events: data.production_usage_events ?? 0,
           top_suspicious: (data.top_suspicious_events || []).map(normalizeSuspiciousEvent),
         };
       }
@@ -257,36 +260,60 @@ export const api = {
   },
 
   /**
-   * On-demand evidence and investigation timeline fetcher for a specific model or event
+   * On-demand evidence and investigation timeline fetcher for a specific incident or model
    */
-  async getModelEvidence(modelId) {
+  async getModelEvidence(target) {
+    const isObj = target && typeof target === 'object';
+    const eventId = isObj ? target.event_id || target.id : null;
+    const modelId = isObj ? target.model_id : target;
+
+    const mapTimelineSteps = (timeline) =>
+      timeline.map((step, idx) => ({
+        event_id: step.event_id || `evt-${idx + 1}`,
+        source: step.source || 'CLOUD',
+        event_name: step.event_name || 'SecurityEvent',
+        user_id: step.user_id || 'usr-unknown',
+        ip_address: step.ip_address || 'N/A',
+        event_time_reconciled: step.timestamp || new Date().toISOString(),
+        extra: {
+          ...(step.evidence && typeof step.evidence === 'object' ? step.evidence : {}),
+          anomaly_score: step.anomaly_score,
+          is_anomaly: step.is_anomaly,
+          exfiltration_suspected: step.exfiltration_suspected,
+          reconciled_offset_seconds: step.reconciled_offset_seconds,
+          correlation_reason: step.correlation_reason,
+        },
+      }));
+
     try {
-      // 1. Try model investigation timeline
-      const timelineData = await request(`/investigations/model/${modelId}`);
-      if (timelineData && Array.isArray(timelineData.timeline)) {
-        return timelineData.timeline.map((step) => ({
-          event_id: step.event_id || `evt-${step.step}`,
-          source: step.source || 'CLOUD',
-          event_name: step.event_name || 'SecurityEvent',
-          user_id: step.user_id || 'usr-unknown',
-          ip_address: step.ip_address || '198.51.100.42',
-          event_time_reconciled: step.timestamp || new Date().toISOString(),
-          extra: {
-            description: step.description,
-            resource_type: step.resource_type,
-            details: step.details,
-          },
-        }));
+      // 1. Prefer exact event investigation timeline when eventId is available
+      if (eventId && !String(eventId).startsWith('mod-')) {
+        const eventTimeline = await request(`/investigations/event/${eventId}`);
+        if (eventTimeline && Array.isArray(eventTimeline.timeline)) {
+          return mapTimelineSteps(eventTimeline.timeline);
+        }
       }
-      // 2. Try suspicious event detail fallback
-      const se = await request(`/suspicious-events/${modelId}`);
-      if (se && Array.isArray(se.evidence)) {
-        return normalizeSuspiciousEvent(se).evidence;
+
+      // 2. Try model investigation timeline only when a real model_id is present
+      if (modelId && modelId !== 'mdl-unknown') {
+        const timelineData = await request(`/investigations/model/${modelId}`);
+        if (timelineData && Array.isArray(timelineData.timeline)) {
+          return mapTimelineSteps(timelineData.timeline);
+        }
+      }
+
+      // 3. Fallback to suspicious event detail record
+      const lookupId = eventId || modelId;
+      if (lookupId && lookupId !== 'mdl-unknown') {
+        const se = await request(`/suspicious-events/${lookupId}`);
+        if (se && Array.isArray(se.evidence)) {
+          return normalizeSuspiciousEvent(se).evidence;
+        }
       }
     } catch (err) {
       if (!USE_MOCK_FALLBACK) throw err;
     }
-    const found = mockData.flaggedModels.find((m) => m.model_id === modelId);
+    const found = mockData.flaggedModels.find((m) => m.model_id === modelId || m.id === eventId);
     return found?.evidence || [];
   },
 

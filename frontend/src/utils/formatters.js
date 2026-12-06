@@ -49,9 +49,21 @@ export function formatTimestamp(isoString) {
   if (!isoString) return '--';
   try {
     const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return String(isoString);
     return d.toISOString().replace('T', ' ').replace('Z', ' UTC');
   } catch {
-    return isoString;
+    return String(isoString);
+  }
+}
+
+export function formatUtcTime(isoString) {
+  if (!isoString) return '--:--:-- UTC';
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '--:--:-- UTC';
+    return `${d.toISOString().substring(11, 19)} UTC`;
+  } catch {
+    return '--:--:-- UTC';
   }
 }
 
@@ -59,14 +71,15 @@ export function formatRelativeTime(isoString) {
   if (!isoString) return '--';
   try {
     const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return String(isoString);
     const now = new Date();
     const diffSec = Math.floor((now - d) / 1000);
 
-    if (diffSec < 60) return `${diffSec}s ago`;
+    if (diffSec < 60) return `${Math.max(0, diffSec)}s ago`;
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
     if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
     return `${Math.floor(diffSec / 86400)}d ago`;
   } catch {
-    return isoString;
+    return String(isoString);
   }
 }

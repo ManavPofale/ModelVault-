@@ -1,5 +1,6 @@
 import uuid
 
+from app.core.exceptions import ModelVaultError
 from app.models.user import User
 from app.schemas.user import UserCreate
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,11 @@ async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
     return result.scalars().first()
 
 
+async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
+    result = await db.execute(select(User).where(User.username == username))
+    return result.scalars().first()
+
+
 async def get_all_users(db: AsyncSession, skip: int = 0, limit: int = 100) -> list[User]:
     result = await db.execute(select(User).offset(skip).limit(limit))
     return list(result.scalars().all())
@@ -26,6 +32,15 @@ async def create_user(db: AsyncSession, user_in: UserCreate) -> User:
     existing = await get_user_by_email(db, user_in.email)
     if existing:
         return existing
+
+    # Prevent unhandled IntegrityError if username is already taken
+    existing_username = await get_user_by_username(db, user_in.username)
+    if existing_username:
+        raise ModelVaultError(
+            message=f"Operator handle '{user_in.username}' is already enrolled.",
+            code="DUPLICATE_USERNAME",
+            status_code=409
+        )
 
     user_id = user_in.user_id
     if not user_id:

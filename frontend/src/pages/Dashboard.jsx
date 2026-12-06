@@ -40,8 +40,30 @@ export default function Dashboard() {
   });
 
   const uniqueUsers = useMemo(() => {
-    const list = usersList.map((u) => u.username || u.name || u.user_id || u).filter(Boolean);
-    return Array.from(new Set(list));
+    const seen = new Set();
+    return usersList
+      .map((u) => {
+        if (typeof u === 'string') return { value: u, label: u };
+        const val = u.user_id || u.id || u.username || u.name;
+        const label = u.username ? `${u.username} (${val})` : (u.name || val);
+        return val ? { value: val, label } : null;
+      })
+      .filter((u) => {
+        if (!u || seen.has(u.value)) return false;
+        seen.add(u.value);
+        return true;
+      });
+  }, [usersList]);
+
+  const userMap = useMemo(() => {
+    const map = {};
+    usersList.forEach((u) => {
+      if (u && typeof u === 'object') {
+        const key = u.user_id || u.id;
+        if (key) map[key] = u.username || u.name || u.email || key;
+      }
+    });
+    return map;
   }, [usersList]);
 
   // 2. Fetch Models for Filter Dropdown
@@ -52,8 +74,31 @@ export default function Dashboard() {
   });
 
   const uniqueModels = useMemo(() => {
-    const list = modelsList.map((m) => m.name || m.model_name || m.model_id || m).filter(Boolean);
-    return Array.from(new Set(list));
+    const seen = new Set();
+    return modelsList
+      .map((m) => {
+        if (typeof m === 'string') return { value: m, label: m };
+        const val = m.model_id || m.id || m.name || m.model_name;
+        const name = m.name || m.model_name;
+        const label = name && name !== val ? `${name} (${val})` : val;
+        return val ? { value: val, label } : null;
+      })
+      .filter((m) => {
+        if (!m || seen.has(m.value)) return false;
+        seen.add(m.value);
+        return true;
+      });
+  }, [modelsList]);
+
+  const modelMap = useMemo(() => {
+    const map = {};
+    modelsList.forEach((m) => {
+      if (m && typeof m === 'object') {
+        const key = m.model_id || m.id;
+        if (key) map[key] = m.name || m.model_name || key;
+      }
+    });
+    return map;
   }, [modelsList]);
 
   // 3. Fetch Telemetry Stats from /dashboard/summary
@@ -118,23 +163,50 @@ export default function Dashboard() {
         model_id: selectedModel !== 'ALL' ? selectedModel : undefined,
         reviewed: reviewedFilter,
         search: debouncedSearch || undefined,
-        start_time: timeRange === 'CUSTOM' ? debouncedStartDate : undefined,
-        end_time: timeRange === 'CUSTOM' ? debouncedEndDate : undefined,
+        start_time: timeRange === 'CUSTOM' && debouncedStartDate ? `${debouncedStartDate}T00:00:00Z` : undefined,
+        end_time: timeRange === 'CUSTOM' && debouncedEndDate ? `${debouncedEndDate}T23:59:59Z` : undefined,
       }),
     staleTime: 30 * 1000,
   });
 
+  const enrichIncident = useMemo(() => {
+    return (item) => {
+      if (!item) return item;
+      const resolvedOwner = (item.user_id && userMap[item.user_id]) || item.owner;
+      const resolvedModelName =
+        item.has_model === false || item.model_id === 'mdl-unknown'
+          ? `Cloud Infra Event (${item.event_id || 'IAM/EC2'})`
+          : (item.model_id && modelMap[item.model_id]) || item.model_name;
+      return {
+        ...item,
+        owner: resolvedOwner,
+        model_name: resolvedModelName,
+      };
+    };
+  }, [userMap, modelMap]);
+
+  const enrichedTopSuspicious = useMemo(
+    () => topSuspicious.map(enrichIncident),
+    [topSuspicious, enrichIncident]
+  );
+
+  const enrichedFlaggedModels = useMemo(
+    () => rawFlaggedModels.map(enrichIncident),
+    [rawFlaggedModels, enrichIncident]
+  );
+
   // Client-side supplementary filter
   const filteredModels = useMemo(() => {
-    return rawFlaggedModels.filter((item) => {
-      // 1. Search Query filter (name, reason, id, owner)
+    return enrichedFlaggedModels.filter((item) => {
+      // 1. Search Query filter (name, reason, id, owner, event_id, severity)
       if (debouncedSearch.trim() !== '') {
         const query = debouncedSearch.toLowerCase();
         const matchesName = item.model_name?.toLowerCase().includes(query);
         const matchesReason = item.reason?.toLowerCase().includes(query);
         const matchesOwner = item.owner?.toLowerCase().includes(query) || item.user_id?.toLowerCase().includes(query);
-        const matchesId = item.model_id?.toLowerCase().includes(query);
-        if (!matchesName && !matchesReason && !matchesOwner && !matchesId) return false;
+        const matchesId = item.model_id?.toLowerCase().includes(query) || item.event_id?.toLowerCase().includes(query);
+        const matchesSeverity = item.severity?.toLowerCase().includes(query);
+        if (!matchesName && !matchesReason && !matchesOwner && !matchesId && !matchesSeverity) return false;
       }
 
       // 2. User Filter
@@ -160,15 +232,15 @@ export default function Dashboard() {
         if (timeRange === '7D' && now - itemTime > 7 * 24 * 60 * 60 * 1000) return false;
         if (timeRange === '30D' && now - itemTime > 30 * 24 * 60 * 60 * 1000) return false;
         if (timeRange === 'CUSTOM') {
-          if (debouncedStartDate && itemTime < new Date(debouncedStartDate).getTime()) return false;
-          if (debouncedEndDate && itemTime > new Date(debouncedEndDate).getTime() + 86400000) return false;
+          if (debouncedStartDate && itemTime < new Date(`${debouncedStartDate}T00:00:00Z`).getTime()) return false;
+          if (debouncedEndDate && itemTime > new Date(`${debouncedEndDate}T23:59:59Z`).getTime()) return false;
         }
       }
 
       return true;
     });
   }, [
-    rawFlaggedModels,
+    enrichedFlaggedModels,
     debouncedSearch,
     selectedUser,
     selectedModel,
@@ -177,6 +249,9 @@ export default function Dashboard() {
     debouncedStartDate,
     debouncedEndDate,
   ]);
+
+  const matchesIncident = (item, targetId) =>
+    item && (item.id === targetId || item.event_id === targetId || item.model_id === targetId);
 
   // Optimistic Reviewed Status Mutation
   const reviewMutation = useMutation({
@@ -190,16 +265,16 @@ export default function Dashboard() {
 
       queryClient.setQueryData(flaggedModelsQueryKey, (old) => {
         if (!old) return [];
-        return old.map((m) => (m.model_id === modelId || m.id === modelId ? { ...m, reviewed: newReviewed } : m));
+        return old.map((m) => (matchesIncident(m, modelId) ? { ...m, reviewed: newReviewed } : m));
       });
 
       queryClient.setQueryData(['dashboard', 'top-suspicious'], (old) => {
         if (!old) return [];
-        return old.map((m) => (m.model_id === modelId || m.id === modelId ? { ...m, reviewed: newReviewed } : m));
+        return old.map((m) => (matchesIncident(m, modelId) ? { ...m, reviewed: newReviewed } : m));
       });
 
       setSelectedModelForDrawer((prev) =>
-        prev && (prev.model_id === modelId || prev.id === modelId) ? { ...prev, reviewed: newReviewed } : prev
+        matchesIncident(prev, modelId) ? { ...prev, reviewed: newReviewed } : prev
       );
 
       return { previousFlagged, previousTop, previousStats };
@@ -216,31 +291,31 @@ export default function Dashboard() {
       }
 
       setSelectedModelForDrawer((prev) =>
-        prev && (prev.model_id === variables.modelId || prev.id === variables.modelId) ? { ...prev, reviewed: !variables.newReviewed } : prev
+        matchesIncident(prev, variables.modelId) ? { ...prev, reviewed: !variables.newReviewed } : prev
       );
 
       addToast({
         title: 'Triage Update Failed',
-        message: `Could not sync triage status for model ${variables.modelId}. Reverting changes. (${err.message})`,
+        message: `Could not sync triage status for incident ${variables.modelId}. Reverting changes. (${err.message})`,
         type: 'error',
       });
     },
     onSuccess: (data, variables) => {
       addToast({
         title: variables.newReviewed ? 'Incident Marked Reviewed' : 'Incident Re-Opened',
-        message: `Triage record for model ${variables.modelId} updated in audit log.`,
+        message: `Triage record for incident ${variables.modelId} updated in audit log.`,
         type: 'success',
       });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
-  const handleToggleReviewed = (modelId) => {
-    const target = rawFlaggedModels.find((m) => m.model_id === modelId || m.id === modelId) ||
-      topSuspicious.find((m) => m.model_id === modelId || m.id === modelId) ||
+  const handleToggleReviewed = (incidentId) => {
+    const target = enrichedFlaggedModels.find((m) => matchesIncident(m, incidentId)) ||
+      enrichedTopSuspicious.find((m) => matchesIncident(m, incidentId)) ||
       selectedModelForDrawer;
     const currentReviewed = target?.reviewed || false;
-    reviewMutation.mutate({ modelId, newReviewed: !currentReviewed });
+    reviewMutation.mutate({ modelId: incidentId, newReviewed: !currentReviewed });
   };
 
   const isRefreshing = isStatsRefetching || isTopRefetching || isFlaggedRefetching;
@@ -283,7 +358,7 @@ export default function Dashboard() {
           <TopSuspiciousSkeleton />
         ) : (
           <TopSuspiciousPanel
-            topSuspicious={topSuspicious}
+            topSuspicious={enrichedTopSuspicious}
             onSelectModel={setSelectedModelForDrawer}
           />
         )}
@@ -296,7 +371,7 @@ export default function Dashboard() {
               <span>All Flagged Model Incidents</span>
             </h2>
             <span className="text-xs font-mono text-slate-400">
-              Showing {filteredModels.length} of {rawFlaggedModels.length} models
+              Showing {filteredModels.length} of {enrichedFlaggedModels.length} incidents
             </span>
           </div>
 
@@ -345,7 +420,7 @@ export default function Dashboard() {
               models={filteredModels}
               onSelectModel={setSelectedModelForDrawer}
               onToggleReviewed={handleToggleReviewed}
-              selectedModelId={selectedModelForDrawer?.model_id || selectedModelForDrawer?.id}
+              selectedModelId={selectedModelForDrawer?.id || selectedModelForDrawer?.event_id || selectedModelForDrawer?.model_id}
             />
           )}
         </section>

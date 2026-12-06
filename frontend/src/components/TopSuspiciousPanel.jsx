@@ -7,9 +7,9 @@ export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
 
   if (!topSuspicious || topSuspicious.length === 0) return null;
 
-  const toggleExpand = (modelId, e) => {
+  const toggleExpand = (rowKey, e) => {
     e.stopPropagation();
-    setExpandedCard(expandedCard === modelId ? null : modelId);
+    setExpandedCard(expandedCard === rowKey ? null : rowKey);
   };
 
   return (
@@ -30,13 +30,14 @@ export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {topSuspicious.map((item, index) => {
+          const rowKey = item.id || item.event_id || item.model_id;
           const scoreInfo = getScoreDetails(item.anomaly_score);
-          const isExpanded = expandedCard === item.model_id;
+          const isExpanded = expandedCard === rowKey;
           const primaryEvidence = item.evidence?.[0];
 
           return (
             <div
-              key={item.model_id}
+              key={rowKey}
               onClick={() => onSelectModel(item)}
               className="bg-panel border border-red-500/30 hover:border-red-500/70 rounded-lg p-5 shadow-card-subtle hover:shadow-glow-red transition-all cursor-pointer flex flex-col justify-between group relative overflow-hidden"
             >
@@ -103,7 +104,7 @@ export default function TopSuspiciousPanel({ topSuspicious, onSelectModel }) {
                 <div className="flex items-center justify-between pt-2 border-t border-socBorder/80">
                   <button
                     type="button"
-                    onClick={(e) => toggleExpand(item.model_id, e)}
+                    onClick={(e) => toggleExpand(rowKey, e)}
                     className="text-xs font-mono text-slate-400 hover:text-slate-200 flex items-center gap-1 transition-colors"
                   >
                     <span>{isExpanded ? 'Hide' : 'Quick Evidence'}</span>

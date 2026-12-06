@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldAlert, CheckCircle2, AlertCircle, ChevronRight, User, Terminal, ExternalLink } from 'lucide-react';
-import { getScoreDetails, formatRelativeTime, formatTimestamp } from '../utils/formatters';
+import { getScoreDetails, formatRelativeTime, formatTimestamp, formatUtcTime } from '../utils/formatters';
 
 export default function FlaggedModelsTable({
   models,
@@ -53,12 +53,13 @@ export default function FlaggedModelsTable({
           </thead>
           <tbody className="divide-y divide-socBorder/60 text-xs font-mono">
             {models.map((item) => {
+              const rowKey = item.id || item.event_id || item.model_id;
               const scoreInfo = getScoreDetails(item.anomaly_score);
-              const isSelected = selectedModelId === item.model_id;
+              const isSelected = selectedModelId === rowKey;
 
               return (
                 <tr
-                  key={item.model_id}
+                  key={rowKey}
                   onClick={() => onSelectModel(item)}
                   className={`cursor-pointer transition-colors group ${
                     isSelected
@@ -71,8 +72,8 @@ export default function FlaggedModelsTable({
                     <div className="font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors flex items-center gap-2">
                       <span>{item.model_name}</span>
                     </div>
-                    <div className="text-[10px] text-slate-500 font-mono truncate max-w-[200px]">
-                      {item.model_id}
+                    <div className="text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
+                      {item.has_model === false ? item.event_id : `${item.model_id}${item.event_id && item.event_id !== item.model_id ? ` • ${item.event_id}` : ''}`}
                     </div>
                   </td>
 
@@ -111,14 +112,14 @@ export default function FlaggedModelsTable({
                   {/* 5. Last Flagged Time */}
                   <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap" title={formatTimestamp(item.flagged_at)}>
                     <div className="text-slate-200">{formatRelativeTime(item.flagged_at)}</div>
-                    <div className="text-[10px] text-slate-500">{new Date(item.flagged_at).toISOString().substring(11, 19)} UTC</div>
+                    <div className="text-[10px] text-slate-500">{formatUtcTime(item.flagged_at)}</div>
                   </td>
 
                   {/* 6. Reviewed Status Toggle */}
                   <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
-                      onClick={() => onToggleReviewed(item.model_id)}
+                      onClick={() => onToggleReviewed(rowKey)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium transition-all ${
                         item.reviewed
                           ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-900/60'

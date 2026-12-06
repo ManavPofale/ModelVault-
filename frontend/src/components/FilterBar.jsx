@@ -56,11 +56,15 @@ export default function FilterBar({
               className="w-full pl-9 pr-3 py-1.5 bg-surface border border-socBorder rounded text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all appearance-none cursor-pointer"
             >
               <option value="ALL">All Owners / Users</option>
-              {users.map((user) => (
-                <option key={user} value={user}>
-                  {user}
-                </option>
-              ))}
+              {users.map((user) => {
+                const val = typeof user === 'object' ? user.value : user;
+                const label = typeof user === 'object' ? user.label : user;
+                return (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -73,11 +77,15 @@ export default function FilterBar({
               className="w-full pl-9 pr-3 py-1.5 bg-surface border border-socBorder rounded text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30 transition-all appearance-none cursor-pointer"
             >
               <option value="ALL">All ML Models</option>
-              {models.map((mod) => (
-                <option key={mod} value={mod}>
-                  {mod}
-                </option>
-              ))}
+              {models.map((mod) => {
+                const val = typeof mod === 'object' ? mod.value : mod;
+                const label = typeof mod === 'object' ? mod.label : mod;
+                return (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

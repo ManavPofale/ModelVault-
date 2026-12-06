@@ -53,7 +53,6 @@ class IngestionService:
 
         # Build correlation maps
         user_map = await self._build_user_map(db)
-        ip_user_map = await self._build_ip_user_map(db)
         s3_model_map = await self._build_s3_model_map(db)
 
         # 3. Ingest IAM Logs
@@ -61,6 +60,9 @@ class IngestionService:
         if iam_file.exists():
             report.total_files_processed += 1
             await self._ingest_iam_logs(db, iam_file, user_map, report)
+
+        # Build IP-to-user map after IAM ingestion so EC2 events correlate cleanly
+        ip_user_map = await self._build_ip_user_map(db)
 
         # 4. Ingest EC2 Logs
         ec2_file = self.data_dir / "ec2_logs.json"
